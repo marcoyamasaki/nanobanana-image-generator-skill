@@ -187,5 +187,6 @@ python3 scripts/quota.py set-used --profile default --pool nano3_1k --used 5 --r
 
 ## 9. Dicas Rápidas
 
+- **Nome do modelo no arquivo:** toda imagem gerada inclui o modelo/resolução no nome automaticamente (ex.: `saturno__nano3-1k.png`, `saturno__nano3-1k-up2k.png`, `cena__nano2-1k-up2k.png`).
 - **Cota compartilhada entre Antigravity e Claude Code:** se usar os dois no mesmo PC, crie um link simbólico (symlink) de uma pasta da skill para a outra (ou para um diretório comum) para ambos atualizarem o mesmo `assets/quota_state.json`, `characters_registry.json` e `instruction_cards.json`.
 - **Um processo por profile por vez:** evite disparar gerações simultâneas no mesmo profile (o `gflow` bloqueia com `ProfileLockedError`).

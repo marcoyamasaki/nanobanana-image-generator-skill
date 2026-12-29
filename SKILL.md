@@ -15,6 +15,13 @@ Use this skill to generate, edit (image-to-image / references), and upscale imag
 4. **Context hygiene:** Do **not** inline/load generated PNGs into context unless the user explicitly asks to inspect them. Print clickable `file://` links to output files/folders instead.
 5. **Retired model blocked:** `nano-pro` (**Nano Banana Pro**) was retired from Google Flow on **2026-12-22**. Never use or recommend it.
 6. **STRICT — Nano Banana ONLY (ask before fallback previews):** While Google Flow Nano Banana quotas are available, **NEVER** generate images (not even previews or mockups) using any other built-in or external image generator. **Only when no Nano Banana quota is available** (all daily pools exhausted, showing the next BRT reset time) — or when `gflow` is unavailable in the environment — **stop and ask the user first** whether they want to use another available tool solely for a **preview or mockup**. Never invoke another image generator silently, and if approved, clearly label the output as coming from that other tool (not Nano Banana / Google Flow).
+7. **Model name in every generated filename (mandatory):** Always include the exact model/resolution slug in the output filename using `__<slug>`:
+   - `nano3` 1K → `<name>__nano3-1k.png` (after auto 2K upscale → `<name>__nano3-1k-up2k.png`)
+   - `nano2` 1K → `<name>__nano2-1k.png` (after auto 2K upscale → `<name>__nano2-1k-up2k.png`)
+   - `nano2-lite` 1K → `<name>__nano2-lite-1k.png` (after auto 2K upscale → `<name>__nano2-lite-1k-up2k.png`)
+   - `nano3` 2K native → `<name>__nano3-2k.png`
+   - Approved non-Nano-Banana preview/mockup fallback → `<name>__<tool>-preview.png`
+   `flow_image.py` enforces this automatically for `--out-file`, `--out-dir`, multi-image outputs, and auto-2K upscales. When calling MCP `gflow_generate_image` directly, pass `out_file="<slug>__<model>-1k.png"` and rename any upscaled file with `__<model>-1k-up2k`.
 
 ## Official Daily Image Quotas (0 Flow Video Credits)
 

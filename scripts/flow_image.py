@@ -133,6 +133,76 @@ def _extract_media_ids(parsed: dict | None) -> list[str]:
     return uniq
 
 
+def _model_slug(model: str, resolution: str, upscale_scale: str | None = None) -> str:
+    base = f"{model.strip().lower()}-{resolution.strip().lower()}"
+    if upscale_scale:
+        return f"{base}-up{upscale_scale.strip().lower()}"
+    return base
+
+
+def _prompt_slug(prompt: str, max_len: int = 40) -> str:
+    import re
+
+    clean = re.sub(r"[^a-zA-Z0-9]+", "_", prompt.strip().lower()).strip("_")
+    return (clean[:max_len].rstrip("_")) or "image"
+
+
+def _tag_output_path(path_str: str, model_tag: str) -> str:
+    p = Path(path_str)
+    suffix = p.suffix or ".png"
+    stem = p.stem
+    if model_tag.lower() in stem.lower():
+        return str(p)
+    return str(p.with_name(f"{stem}__{model_tag}{suffix}"))
+
+
+def _extract_file_paths(parsed: dict | None) -> list[str]:
+    if not isinstance(parsed, dict):
+        return []
+    paths: list[str] = []
+    nodes = [parsed]
+    if isinstance(parsed.get("data"), dict):
+        nodes.append(parsed["data"])
+    for node in nodes:
+        for key in ("files", "outputs", "paths"):
+            val = node.get(key)
+            if isinstance(val, list):
+                for item in val:
+                    if isinstance(item, str):
+                        paths.append(item)
+                    elif isinstance(item, dict):
+                        fp = item.get("path") or item.get("file") or item.get("output_path")
+                        if fp:
+                            paths.append(str(fp))
+        for key in ("output_path", "file", "path"):
+            val = node.get(key)
+            if isinstance(val, str) and val:
+                paths.append(val)
+    seen: set[str] = set()
+    uniq: list[str] = []
+    for p in paths:
+        if p not in seen:
+            seen.add(p)
+            uniq.append(p)
+    return uniq
+
+
+def _rename_tagged_files(paths: list[str], model_tag: str) -> list[str]:
+    updated: list[str] = []
+    for raw in paths:
+        p = Path(raw)
+        if not p.exists():
+            updated.append(raw)
+            continue
+        tagged = Path(_tag_output_path(str(p), model_tag))
+        if tagged != p and not tagged.exists():
+            p.rename(tagged)
+            updated.append(str(tagged))
+        else:
+            updated.append(str(p))
+    return updated
+
+
 def _run_gflow(cmd: list[str], dry_run: bool) -> tuple[int, dict | None, str, str]:
     import os
 
@@ -326,6 +396,16 @@ def cmd_generate(args: argparse.Namespace) -> int:
                     f"(uso atual: {up_snap['used']}/{up_snap['limit']}, restarão: {up_snap['remaining'] - args.count})"
                 )
 
+    gen_tag = _model_slug(model, args.resolution)
+    up_tag = _model_slug(model, args.resolution, "2k") if want_upscale else None
+    resolved_out_file = None
+    if args.out_file:
+        resolved_out_file = _tag_output_path(args.out_file, gen_tag)
+    elif args.out_dir and args.count == 1:
+        ts_label = now.strftime("%Y%m%d_%H%M%S")
+        slug = _prompt_slug(args.prompt)
+        resolved_out_file = str(Path(args.out_dir) / f"{ts_label}_{slug}__{gen_tag}.png")
+
     subverb = "i2i" if (extra_refs or entity_pairs) else "t2i"
     cmd = ["gflow", "image", subverb, final_prompt, "--model", model, "--aspect", aspect, "-n", str(args.count)]
     if args.resolution == "2k":
@@ -340,13 +420,14 @@ def cmd_generate(args: argparse.Namespace) -> int:
         cmd += ["--project", project]
     if args.thinking_level:
         cmd += ["--thinking-level", args.thinking_level]
-    if args.out_file:
-        cmd += ["--out-file", args.out_file]
+    if resolved_out_file:
+        cmd += ["--out-file", resolved_out_file]
     elif args.out_dir:
         cmd += ["--out-dir", args.out_dir]
     cmd.append("--json")
 
     if args.dry_run:
+        print(f"[NOME] Modelo no arquivo: __{gen_tag}.png" + (f" | Upscale 2K: __{up_tag}.png" if up_tag else ""))
         print("[STEP 1/2] Geração:" if want_upscale else "[STEP 1/1] Geração:")
         _run_gflow(cmd, True)
         if want_upscale:
@@ -358,19 +439,20 @@ def cmd_generate(args: argparse.Namespace) -> int:
             if args.out_dir:
                 up_cmd += ["--out-dir", args.out_dir]
             up_cmd.append("--json")
-            print("[STEP 2/2] Upscale automático 2K (0 créditos de vídeo):")
+            print(f"[STEP 2/2] Upscale automático 2K (0 créditos de vídeo; arquivo final inclui '__{up_tag}'):")
             _run_gflow(up_cmd, True)
         return 0
 
     rc, parsed, stdout, stderr = _run_gflow(cmd, False)
 
     if rc == 0:
-        out_desc = args.out_file or args.out_dir or ""
-        if isinstance(parsed, dict):
-            files = parsed.get("files") or parsed.get("outputs") or parsed.get("data", {}).get("files")
-            if isinstance(files, list) and files:
-                out_desc = ", ".join(str(f) for f in files)
-        note_parts = [f"aspect={aspect}", f"res={args.resolution}"]
+        extracted_files = _extract_file_paths(parsed)
+        if extracted_files:
+            tagged_files = _rename_tagged_files(extracted_files, gen_tag)
+            out_desc = ", ".join(tagged_files)
+        else:
+            out_desc = resolved_out_file or args.out_dir or ""
+        note_parts = [f"aspect={aspect}", f"res={args.resolution}", f"tag={gen_tag}"]
         if requested_model == "auto":
             note_parts.append("policy=quality_first")
         if args.card:
@@ -411,14 +493,20 @@ def cmd_generate(args: argparse.Namespace) -> int:
                     up_cmd.append("--json")
                     u_rc, u_parsed, u_out, u_err = _run_gflow(up_cmd, False)
                     if u_rc == 0:
+                        u_files = _extract_file_paths(u_parsed)
+                        if u_files and up_tag:
+                            u_tagged = _rename_tagged_files(u_files, up_tag)
+                            u_out_desc = ", ".join(u_tagged)
+                        else:
+                            u_out_desc = args.out_dir or ""
                         u_ns = argparse.Namespace(
                             pool="upscale_2k",
                             count=1,
                             profile=profile,
                             model="upscale-2k",
                             prompt=f"media_id={mid}",
-                            out=args.out_dir or "",
-                            note=f"auto_from={model}",
+                            out=u_out_desc,
+                            note=f"auto_from={model} tag={up_tag or 'up2k'}",
                             json=False,
                         )
                         quota_mod.cmd_record(u_ns)
