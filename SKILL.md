@@ -51,6 +51,12 @@ Once confirmed, mark setup done (optionally linking profile and account email sh
 python3 scripts/setup_check.py --host <active-host> --profile <default|name> --account <email> --plan <free|plus_pro|ultra> --mark-done
 ```
 
+**First-use & unauthenticated login rule (mandatory):**
+- Always execute `setup_check.py` (security rules included) automatically on first use or when `gflow_auth` is missing/expired.
+- If the user is **not logged in** (`login_required: true`), explicitly inform them and **ask permission before running** `gflow auth login --browser chrome` (mentioning they can pick any Google account/email inside the Chrome window).
+  - Once approved **on a local desktop with GUI**: run `gflow auth login --browser chrome` (or `--profile <name>`), then re-check `gflow auth status` and save the email with `quota.py set-account`.
+  - If running in a **headless remote VM** where the user cannot interact with a Chrome login window, explain that interactive login cannot be completed remotely and show the exact command for their local machine.
+
 **Security hardening enforced by the skill layer (verified Dec 29, 2026):**
 - `setup_check.py` checks **`uv >= 0.13.10`** (**CVE-2026-149508** / **CVE-2026-104843**), **`playwright >= 1.55.1`** (**CVE-2025-59288**), and **POSIX `0700` permissions** on `profile_*` session cookie dirs.
 - Install commands pin **`gflow-cli==0.124.0`** (review release diffs before upgrading).

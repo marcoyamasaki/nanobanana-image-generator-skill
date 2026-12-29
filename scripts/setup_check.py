@@ -75,17 +75,19 @@ def _check_assets_writable() -> dict:
         }
 
 
-def _check_gflow_auth(gflow_path: str | None) -> dict:
+def _check_gflow_auth(gflow_path: str | None, profile: str | None = None) -> dict:
+    prof_flag = ["--profile", profile] if profile and profile != "default" else []
+    login_hint = f"gflow auth login --browser chrome{' --profile ' + profile if profile and profile != 'default' else ''}"
     if not gflow_path:
         return {
             "name": "gflow_auth",
             "ok": False,
             "detail": "pulado (gflow não instalado)",
-            "fix": "Instale gflow-cli e execute: gflow auth login --browser chrome",
+            "fix": f"Instale gflow-cli e execute: {login_hint}",
         }
     try:
         proc = subprocess.run(
-            [gflow_path, "auth", "status", "--json"],
+            [gflow_path, "auth", "status", *prof_flag, "--json"],
             capture_output=True,
             text=True,
             timeout=25,
@@ -105,8 +107,8 @@ def _check_gflow_auth(gflow_path: str | None) -> dict:
         return {
             "name": "gflow_auth",
             "ok": False,
-            "detail": f"exit {proc.returncode}: {(stdout or proc.stderr or 'sessão não autenticada')[:160]}",
-            "fix": "Execute no seu computador (com janela gráfica): gflow auth login --browser chrome",
+            "detail": f"não autenticado (exit {proc.returncode}): {(stdout or proc.stderr or 'sessão não autenticada')[:160]}",
+            "fix": f"Execute com janela gráfica local: {login_hint}",
         }
     except Exception as exc:  # noqa: BLE001
         return {
@@ -377,13 +379,27 @@ def main() -> int:
         ),
         _check_assets_writable(),
         _check_mcp_config(args.host),
-        _check_gflow_auth(gflow_path),
+        _check_gflow_auth(gflow_path, args.profile),
     ]
+
+    auth_check = checks[-1]
+    login_required = not auth_check["ok"]
+    prof_flag = f" --profile {args.profile}" if args.profile and args.profile != "default" else ""
+    login_cmd = f"gflow auth login --browser chrome{prof_flag}"
+    login_prompt = (
+        f"Você ainda não está logado no Google Flow (profile: {args.profile or 'default'}). "
+        f"Posso executar '{login_cmd}' para abrir o Chrome e você escolher a conta Google?"
+        if login_required
+        else None
+    )
 
     all_ok = all(c["ok"] for c in checks)
     result = {
         "host": args.host,
+        "profile": args.profile or "default",
         "all_ok": all_ok,
+        "login_required": login_required,
+        "login_prompt": login_prompt,
         "setup_done_flag": SETUP_STATE_FILE.exists(),
         "checks": checks,
         "account_safety_warning": (
@@ -403,6 +419,10 @@ def main() -> int:
             if not c["ok"] and c["fix"]:
                 for line in c["fix"].splitlines():
                     print(f"             Correção: {line}")
+        if login_required and login_prompt:
+            print()
+            print("Ação necessária (Login Google Flow):")
+            print(f"  {login_prompt}")
         print()
         print("Aviso de Segurança / Termos de Uso:")
         print(f"  {result['account_safety_warning']}")
