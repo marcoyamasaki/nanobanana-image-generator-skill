@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+
+# Local runtime state (machine-specific)
+assets/setup_state.json
+assets/.write_test
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp

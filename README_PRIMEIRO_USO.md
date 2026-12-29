@@ -1,0 +1,155 @@
+# Guia de Primeiro Uso — Google Flow (Nano Banana · Opção A com MCP)
+
+Esta skill conecta o **Antigravity** ou o **Claude Code** à sua conta do **Google Flow** pela **Opção A (servidor MCP `gflow mcp run` + esta skill)** para:
+- gerar e ampliar imagens com **Nano Banana 3, 2.1 e 2 Lite** usando as **cotas gratuitas diárias**;
+- manter **personagens consistentes** em várias imagens (registro portátil + entidades `CHARACTER` nativas do Flow com **0 créditos de vídeo**);
+- aplicar **cartões de instrução persistentes** (estilo, luz, paleta, composição e o que evitar) em qualquer projeto.
+
+---
+
+## 1. Por que usar o Google Flow (e a Opção A)?
+
+- Na **Gemini API (Google AI Studio)**, **nenhum modelo Nano Banana possui Free Tier** — todos exigem conta paga.
+- No **Google Flow (`flow.google.com`)**, **todas as imagens e upscales custam 0 créditos de vídeo** e têm cota diária própria.
+- Como o Flow não tem API pública nem MCP oficial, a ponte é feita pelo projeto open-source (MIT) **`gflow-cli`** (`github.com/ffroliva/gflow-cli`).
+- Na **Opção A**, o `gflow` fornece apenas o **servidor MCP** (execução) e esta skill cuida das **cotas, consistência de personagens e cartões de instrução**, sem duplicar ferramentas e funcionando igual no Antigravity e no Claude Code.
+
+> **Aviso de segurança / Termos de Uso:**
+> O `gflow-cli` é independente e não afiliado ao Google. Ele automatiza sua própria sessão logada no Chrome. Use com moderação, sem VPN/proxy suspeito e sem rajadas rápidas.
+
+---
+
+## 2. Cotas Diárias Oficiais do Google Flow (verificado em 29/12/2026)
+
+| Modelo / Recurso | Alias (`gflow`) | Free | Plus / Pro | Ultra |
+| :--- | :--- | :---: | :---: | :---: |
+| **Nano Banana 3** (1K nativo) | `nano3` | **20 / dia** | 150 / dia | 600 / dia |
+| **Nano Banana 2.1 + 2 Lite** (pool compartilhado, 1K) | `nano2`, `nano2-lite` | **400 / dia** | 1.000 / dia | 1.000 / dia |
+| **Nano Banana 3** (2K nativo) | `nano3` (`2k`) | Indisponível | 75 / dia | 300 / dia |
+| **Upscale 2K** (todos os modelos) | `upscale --scale 2k` | **200 / dia** | 500 / dia | 500 / dia |
+| **Upscale 4K / 8K** | `4k` / `8k` | Indisponível | Indisponível | 200 / 50 dia |
+| **Flow Tools NB3** (`layers` / `svg`) | `layers` / `svg` | Indisponível | 30 / 15 dia | 120 / 60 dia |
+
+- **Reset:** janela móvel de **24h após a 1ª geração** de cada pool. Falhas/bloqueios de segurança **não** descontam.
+- **Modelo aposentado:** `nano-pro` (Nano Banana Pro) foi aposentado em **22/12/2026** e é bloqueado pelos scripts.
+
+---
+
+## 3. Instalação Única (no seu computador local)
+
+```bash
+uv tool install gflow-cli
+uv tool run --from gflow-cli playwright install chromium
+gflow auth login --browser chrome
+gflow auth status
+```
+
+*(O login inicial abre uma janela real do Chrome e precisa de interface gráfica local.)*
+
+---
+
+## 4. Conectar o Servidor MCP (Opção A)
+
+### No Antigravity
+```bash
+agy mcp add gflow gflow mcp run
+agy mcp list
+```
+*(No App/IDE, também pode ser adicionado em `mcp_config.json` como `{ "mcpServers": { "gflow": { "command": "gflow", "args": ["mcp", "run"] } } }`.)*
+
+Pasta da skill: `~/.gemini/config/skills/google-flow-nano-banana/` (ou `.agents/skills/...`).
+Checagem:
+```bash
+python3 scripts/setup_check.py --host antigravity
+```
+
+### No Claude Code
+```bash
+gflow mcp setup --target claude-code
+claude mcp list
+```
+*(Use apenas a Opção A — não instale o plugin `gflow@gflow-cli` ao mesmo tempo para não duplicar as tools.)*
+
+Pasta da skill: `~/.claude/skills/google-flow-nano-banana/` (ou `.claude/skills/...`).
+Checagem:
+```bash
+python3 scripts/setup_check.py --host claude
+```
+
+---
+
+## 5. Personagens Persistentes (consistência entre várias imagens)
+
+**Fluxo econômico (0 créditos de vídeo):**
+1. Gere o retrato base usando a cota gratuita de imagens (`nano2` ou `nano3`).
+2. Registre o personagem localmente (copia o retrato para `assets/characters/` para ficar portátil):
+   ```bash
+   python3 scripts/characters.py register \
+     --alias luna --name "Luna" \
+     --image ./luna_base.png \
+     --project <project_id> \
+     --description "menina de 8 anos, cabelo cacheado castanho, óculos redondos azuis, camiseta amarela"
+   ```
+3. *(Opcional, recomendado no Flow)* Promova a imagem para uma entidade `CHARACTER` nativa (**0 créditos** usando `--image`!):
+   ```bash
+   python3 scripts/characters.py create-flow \
+     --alias luna --name "Luna" \
+     --project <project_id> \
+     --image ./assets/characters/luna.png
+   ```
+   *(O script bloqueia `--face-prompt` sem `--confirm-credit-spend` porque gerar rosto por texto gasta créditos de vídeo.)*
+4. Gere quantas cenas quiser mantendo a mesma identidade:
+   ```bash
+   python3 scripts/flow_image.py generate \
+     --character luna \
+     --prompt "segurando uma lanterna em uma biblioteca antiga" \
+     --aspect 16:9
+   ```
+   *(Se o personagem tiver `entity_id`, o script envia `--reference-entity` e `--reference-entity-name` pareados 1-para-1 como o `flow.google.com` exige. Se ainda for só local, usa automaticamente `--ref` + descrição fixa + `@Name`.)*
+
+---
+
+## 6. Cartões de Instrução Persistentes (direção de arte fixa)
+
+Já vêm 3 cartões prontos em `references/instruction_cards.json`:
+- `ilustracao_infantil`
+- `documentario_cinematografico`
+- `thumbnail_youtube`
+
+```bash
+# Listar e inspecionar
+python3 scripts/instructions.py list
+python3 scripts/instructions.py show ilustracao_infantil
+
+# Criar um cartão personalizado
+python3 scripts/instructions.py add \
+  --card-id meu_canal \
+  --title "Meu Canal" \
+  --style "ilustração editorial clean com traço fino" \
+  --lighting "luz natural suave da manhã" \
+  --palette "azul marinho, creme e laranja queimado" \
+  --composition "enquadramento amplo com respiro lateral" \
+  --avoid "sem texto aleatório, sem excesso de ruído" \
+  --default-model nano2 --default-aspect 16:9
+
+# Usar combinado com personagem no dry-run / geração real
+python3 scripts/flow_image.py generate \
+  --character luna \
+  --card ilustracao_infantil \
+  --prompt "brincando com um barco de papel na chuva" \
+  --dry-run
+```
+
+> **Sobre sincronização nativa no Flow (`sync-flow`):**
+> O `gflow instructions` nativo ainda retorna **exit 36** em contas atendidas por `flow.google.com` (ainda não portado pelo `gflow-cli`). Por isso esta skill usa **injeção direta no prompt** por padrão (funciona 100% hoje em qualquer conta) e mantém `instructions.py sync-flow` como opção para contas `labs.google` ou versões futuras.
+
+---
+
+## 7. Dicas Rápidas
+
+- **Cota compartilhada entre Antigravity e Claude Code:** se usar os dois no mesmo PC, crie um link simbólico (symlink) de uma pasta da skill para a outra (ou para um diretório comum) para ambos atualizarem o mesmo `assets/quota_state.json`, `characters_registry.json` e `instruction_cards.json`.
+- **Um cliente gerando por vez:** evite disparar gerações simultâneas no Antigravity e no Claude Code para não travar o perfil do Chrome.
+- **Reconciliar contador local com a UI do Flow:**
+  ```bash
+  python3 scripts/quota.py set-used --pool nano3_1k --used 5 --reset-in-hours 18
+  ```

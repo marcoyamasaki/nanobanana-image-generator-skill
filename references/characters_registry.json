@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "description": "Registro portátil de personagens persistentes (Google Flow CHARACTER entities e/ou referências visuais locais). Nunca guarde cookies ou tokens aqui.",
+  "characters": {}
+}

@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""First-run setup and environment checker for google-flow-nano-banana.
+
+Strictly isolates instructions by host (--host antigravity or --host claude)
+so each environment only sees its own config files, paths, and commands.
+Uses only Python stdlib.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+SKILL_DIR = Path(__file__).resolve().parent.parent
+ASSETS_DIR = SKILL_DIR / "assets"
+SETUP_STATE_FILE = ASSETS_DIR / "setup_state.json"
+QUOTA_STATE_FILE = ASSETS_DIR / "quota_state.json"
+
+ANTIGRAVITY_MCP_CONFIG = Path.home() / ".gemini" / "config" / "mcp_config.json"
+CLAUDE_CONFIG_CANDIDATES = [
+    Path.home() / ".claude.json",
+    Path.home() / ".claude" / "settings.json",
+]
+
+
+def _check_python() -> dict:
+    ok = sys.version_info >= (3, 10)
+    return {
+        "name": "python",
+        "ok": ok,
+        "detail": f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        "fix": None if ok else "Instale Python 3.10 ou superior.",
+    }
+
+
+def _check_binary(name: str, candidates: list[str], fix: str) -> dict:
+    found = None
+    for cand in candidates:
+        path = shutil.which(cand)
+        if path:
+            found = path
+            break
+    return {
+        "name": name,
+        "ok": found is not None,
+        "detail": found or "não encontrado no PATH",
+        "fix": None if found else fix,
+    }
+
+
+def _check_assets_writable() -> dict:
+    try:
+        ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+        probe = ASSETS_DIR / ".write_test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return {
+            "name": "assets_writable",
+            "ok": True,
+            "detail": str(ASSETS_DIR),
+            "fix": None,
+        }
+    except OSError as exc:
+        return {
+            "name": "assets_writable",
+            "ok": False,
+            "detail": f"sem permissão de escrita em {ASSETS_DIR}: {exc}",
+            "fix": f"Conceda permissão de escrita para a pasta {ASSETS_DIR}.",
+        }
+
+
+def _check_gflow_auth(gflow_path: str | None) -> dict:
+    if not gflow_path:
+        return {
+            "name": "gflow_auth",
+            "ok": False,
+            "detail": "pulado (gflow não instalado)",
+            "fix": "Instale gflow-cli e execute: gflow auth login --browser chrome",
+        }
+    try:
+        proc = subprocess.run(
+            [gflow_path, "auth", "status", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=25,
+            check=False,
+        )
+        stdout = (proc.stdout or "").strip()
+        if proc.returncode == 0:
+            detail = "Sessão Google Flow verificada"
+            try:
+                data = json.loads(stdout)
+                acct = data.get("account") or data.get("email") or data.get("data", {}).get("account")
+                if acct:
+                    detail = f"Sessão verificada ({acct})"
+            except json.JSONDecodeError:
+                pass
+            return {"name": "gflow_auth", "ok": True, "detail": detail, "fix": None}
+        return {
+            "name": "gflow_auth",
+            "ok": False,
+            "detail": f"exit {proc.returncode}: {(stdout or proc.stderr or 'sessão não autenticada')[:160]}",
+            "fix": "Execute no seu computador (com janela gráfica): gflow auth login --browser chrome",
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "name": "gflow_auth",
+            "ok": False,
+            "detail": f"falha ao verificar: {exc}",
+            "fix": "Execute manualmente: gflow auth status",
+        }
+
+
+def _check_mcp_config(host: str) -> dict:
+    if host == "antigravity":
+        cfg = ANTIGRAVITY_MCP_CONFIG
+        if cfg.exists():
+            try:
+                data = json.loads(cfg.read_text(encoding="utf-8"))
+                servers = data.get("mcpServers", {})
+                if "gflow" in servers:
+                    return {
+                        "name": "mcp_gflow",
+                        "ok": True,
+                        "detail": f"gflow configurado em {cfg}",
+                        "fix": None,
+                    }
+            except (json.JSONDecodeError, OSError):
+                pass
+        return {
+            "name": "mcp_gflow",
+            "ok": False,
+            "detail": f"entrada 'gflow' não encontrada em {cfg}",
+            "fix": (
+                "No terminal: agy mcp add gflow gflow mcp run\n"
+                f"Ou adicione em {cfg}:\n"
+                '  { "mcpServers": { "gflow": { "command": "gflow", "args": ["mcp", "run"] } } }'
+            ),
+        }
+
+    # host == "claude"
+    for cfg in CLAUDE_CONFIG_CANDIDATES:
+        if cfg.exists():
+            try:
+                data = json.loads(cfg.read_text(encoding="utf-8"))
+                servers = data.get("mcpServers", {})
+                if "gflow" in servers:
+                    return {
+                        "name": "mcp_gflow",
+                        "ok": True,
+                        "detail": f"gflow configurado em {cfg}",
+                        "fix": None,
+                    }
+            except (json.JSONDecodeError, OSError):
+                pass
+    return {
+        "name": "mcp_gflow",
+        "ok": False,
+        "detail": "entrada 'gflow' não encontrada nas configs do Claude Code",
+        "fix": (
+            "Opção A (somente MCP): gflow mcp setup --target claude-code && claude mcp list\n"
+            "Opção B (plugin + skills): claude plugin marketplace add ffroliva/gflow-cli && "
+            "claude plugin install gflow@gflow-cli && claude plugin enable gflow@gflow-cli"
+        ),
+    }
+
+
+def _host_instructions(host: str) -> str:
+    if host == "antigravity":
+        return (
+            "Guia de conexão (Antigravity):\n"
+            "  1. Instale o gflow-cli (ponte MCP/CLI não-oficial, código aberto MIT):\n"
+            "       uv tool install gflow-cli\n"
+            "       uv tool run --from gflow-cli playwright install chromium\n"
+            "  2. Autentique uma vez no navegador Chrome (requer interface gráfica local):\n"
+            "       gflow auth login --browser chrome\n"
+            "  3. Registre o servidor MCP no Antigravity:\n"
+            "       CLI: agy mcp add gflow gflow mcp run && agy mcp list\n"
+            "       App: Plugins > Installed > MCP Servers > Copy Config File Path\n"
+            "       IDE: menu '...' do painel do agente > MCP Servers > Manage > View raw config\n"
+            '       JSON: { "mcpServers": { "gflow": { "command": "gflow", "args": ["mcp", "run"] } } }\n'
+            "  4. Skill local esperada em:\n"
+            "       .agents/skills/google-flow-nano-banana/  ou  ~/.gemini/config/skills/google-flow-nano-banana/\n"
+            "  5. Nota: nenhuma chave GEMINI_API_KEY é necessária para cotas gratuitas do Flow."
+        )
+    return (
+        "Guia de conexão (Claude Code):\n"
+        "  1. Instale o gflow-cli (ponte MCP/CLI não-oficial, código aberto MIT):\n"
+        "       uv tool install gflow-cli\n"
+        "       uv tool run --from gflow-cli playwright install chromium\n"
+        "  2. Autentique uma vez no navegador Chrome (requer interface gráfica local):\n"
+        "       gflow auth login --browser chrome\n"
+        "  3. Registre no Claude Code (escolha APENAS UMA opção para não duplicar tools):\n"
+        "       Opção A (MCP apenas): gflow mcp setup --target claude-code && claude mcp list\n"
+        "       Opção B (Plugin):     claude plugin marketplace add ffroliva/gflow-cli\n"
+        "                             claude plugin install gflow@gflow-cli\n"
+        "                             claude plugin enable gflow@gflow-cli\n"
+        "  4. Permissões sugeridas em ~/.claude/settings.json:\n"
+        '       "Bash(python3 *google-flow-nano-banana/scripts/*)"\n'
+        "  5. Skill local esperada em:\n"
+        "       .claude/skills/google-flow-nano-banana/  ou  ~/.claude/skills/google-flow-nano-banana/\n"
+        "  6. Nota: nenhuma chave GEMINI_API_KEY é necessária para cotas gratuitas do Flow."
+    )
+
+
+def _save_setup_state(host: str, plan: str | None) -> None:
+    ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+    state = {
+        "completed": True,
+        "host": host,
+        "completed_at_utc": datetime.now(timezone.utc).isoformat(),
+    }
+    if plan:
+        state["plan"] = plan
+    SETUP_STATE_FILE.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    if plan:
+        qdata = {"plan": plan, "pools": {}, "history": []}
+        if QUOTA_STATE_FILE.exists():
+            try:
+                qdata = json.loads(QUOTA_STATE_FILE.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                pass
+        qdata["plan"] = plan
+        QUOTA_STATE_FILE.write_text(json.dumps(qdata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Verifica ambiente e conexão MCP/CLI do Google Flow.")
+    parser.add_argument("--host", choices=["antigravity", "claude"], required=True)
+    parser.add_argument("--plan", choices=["free", "plus_pro", "ultra"], default=None)
+    parser.add_argument("--mark-done", action="store_true", help="Marca o setup inicial como concluído.")
+    parser.add_argument("--json", action="store_true", help="Saída em JSON.")
+    args = parser.parse_args()
+
+    if args.mark_done:
+        _save_setup_state(args.host, args.plan)
+        payload = {"status": "ok", "setup_state": str(SETUP_STATE_FILE), "host": args.host}
+        if args.json:
+            print(json.dumps(payload, indent=2, ensure_ascii=False))
+        else:
+            print(f"[OK] Setup marcado como concluído para host '{args.host}' em {SETUP_STATE_FILE}")
+        return 0
+
+    gflow_path = shutil.which("gflow")
+    checks = [
+        _check_python(),
+        _check_binary("uv", ["uv"], "Instale o uv: https://docs.astral.sh/uv/"),
+        _check_binary("gflow", ["gflow"], "Instale com: uv tool install gflow-cli"),
+        _check_binary(
+            "chrome",
+            ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"],
+            "Instale o Google Chrome ou rode: uv tool run --from gflow-cli playwright install chromium",
+        ),
+        _check_assets_writable(),
+        _check_mcp_config(args.host),
+        _check_gflow_auth(gflow_path),
+    ]
+
+    all_ok = all(c["ok"] for c in checks)
+    result = {
+        "host": args.host,
+        "all_ok": all_ok,
+        "setup_done_flag": SETUP_STATE_FILE.exists(),
+        "checks": checks,
+        "account_safety_warning": (
+            "Google Flow não possui API pública nem servidor MCP oficial. "
+            "O gflow-cli é um projeto independente (MIT) que automatiza sua própria sessão "
+            "logada no Chrome. Use por sua conta e risco (evite lotes agressivos)."
+        ),
+    }
+
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        print(f"=== Diagnóstico google-flow-nano-banana ({args.host}) ===")
+        for c in checks:
+            icon = "[OK]" if c["ok"] else "[PENDENTE]"
+            print(f"  {icon:10s} {c['name']:16s} -> {c['detail']}")
+            if not c["ok"] and c["fix"]:
+                for line in c["fix"].splitlines():
+                    print(f"             Correção: {line}")
+        print()
+        print("Aviso de Segurança / Termos de Uso:")
+        print(f"  {result['account_safety_warning']}")
+        if not all_ok:
+            print()
+            print(_host_instructions(args.host))
+        elif not SETUP_STATE_FILE.exists():
+            print()
+            print(
+                f"Tudo pronto! Após confirmar o plano e o aviso acima, rode:\n"
+                f"  python3 {Path(__file__).resolve()} --host {args.host} --plan free --mark-done"
+            )
+
+    return 0 if all_ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

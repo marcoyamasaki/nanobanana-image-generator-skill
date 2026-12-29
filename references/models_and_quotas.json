@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "last_verified": "2026-12-29",
+  "source_url": "https://support.google.com/flow/answer/16729550?hl=en&co=GENIE.Platform%3DDesktop",
+  "notes": [
+    "All image generations and upscales in Google Flow currently cost 0 Flow video credits.",
+    "The 50 free daily Flow credits apply only to video models (Omni Flash 1.2 / Veo 3.1 Lite), not images.",
+    "Each image pool resets on a rolling 24-hour window starting from the FIRST generation in that pool (not midnight PT).",
+    "Failed or safety-filter-blocked image generations do NOT count toward the daily limit.",
+    "Nano Banana 2.1 and Nano Banana 2 Lite share a single combined daily pool.",
+    "Nano Banana Pro was retired from Google Flow on 2026-12-22.",
+    "Google Flow has no official public API or MCP server; Gemini API currently has NO free tier for any Nano Banana model.",
+    "gflow-cli cannot read daily image quotas directly from Flow (only video credits), so quota.py tracks them locally."
+  ],
+  "plans": {
+    "free": {
+      "label": "Free (Conta Google sem assinatura)",
+      "video_credits_daily": 50
+    },
+    "plus_pro": {
+      "label": "Google AI Plus / Pro",
+      "video_credits_daily": 50,
+      "video_credits_monthly_note": "200 (Plus) ou 1.000 (Pro)"
+    },
+    "ultra": {
+      "label": "Google AI Ultra",
+      "video_credits_daily": 50,
+      "video_credits_monthly_note": "10.000 ($100) ou 25.000 ($200)"
+    }
+  },
+  "pools": {
+    "nano3_1k": {
+      "display_name": "Nano Banana 3 (1K nativo)",
+      "cli_aliases": ["nano3"],
+      "resolution": "1k",
+      "category": "generate",
+      "shared_note": "Inclui edições de objeto, Remove background e Extract na UI do Flow.",
+      "limits": {
+        "free": 20,
+        "plus_pro": 150,
+        "ultra": 600
+      }
+    },
+    "nano2_pool": {
+      "display_name": "Nano Banana 2.1 + 2 Lite (pool compartilhado, 1K)",
+      "cli_aliases": ["nano2", "nano2-lite"],
+      "resolution": "1k",
+      "category": "generate",
+      "shared_note": "Nano Banana 2.1 e 2 Lite descontam do mesmo limite diário combinado.",
+      "limits": {
+        "free": 400,
+        "plus_pro": 1000,
+        "ultra": 1000
+      }
+    },
+    "nano3_2k": {
+      "display_name": "Nano Banana 3 (2K nativo)",
+      "cli_aliases": ["nano3"],
+      "resolution": "2k",
+      "category": "generate",
+      "shared_note": "Requer assinatura Google AI Plus, Pro ou Ultra.",
+      "limits": {
+        "free": 0,
+        "plus_pro": 75,
+        "ultra": 300
+      }
+    },
+    "upscale_2k": {
+      "display_name": "Upscale 2K (todos os modelos)",
+      "cli_aliases": ["2k"],
+      "resolution": "2k",
+      "category": "upscale",
+      "shared_note": "Não gasta créditos de vídeo; apenas imagens geradas no Flow.",
+      "limits": {
+        "free": 200,
+        "plus_pro": 500,
+        "ultra": 500
+      }
+    },
+    "upscale_4k": {
+      "display_name": "Upscale 4K (todos os modelos)",
+      "cli_aliases": ["4k"],
+      "resolution": "4k",
+      "category": "upscale",
+      "shared_note": "Exclusivo Google AI Ultra.",
+      "limits": {
+        "free": 0,
+        "plus_pro": 0,
+        "ultra": 200
+      }
+    },
+    "upscale_8k": {
+      "display_name": "Upscale 8K (de NB3 2K nativo)",
+      "cli_aliases": ["8k"],
+      "resolution": "8k",
+      "category": "upscale",
+      "shared_note": "Exclusivo Google AI Ultra e apenas a partir de imagens 2K nativas do NB3.",
+      "limits": {
+        "free": 0,
+        "plus_pro": 0,
+        "ultra": 50
+      }
+    },
+    "tool_image_extract": {
+      "display_name": "Flow Tool: Image Extract (camadas PNG, NB3)",
+      "cli_aliases": ["layers"],
+      "resolution": "layers",
+      "category": "tool",
+      "shared_note": "Requer assinatura Google AI Plus, Pro ou Ultra.",
+      "limits": {
+        "free": 0,
+        "plus_pro": 30,
+        "ultra": 120
+      }
+    },
+    "tool_svg_editor": {
+      "display_name": "Flow Tool: SVG Editor (vetor em camadas, NB3)",
+      "cli_aliases": ["svg"],
+      "resolution": "svg",
+      "category": "tool",
+      "shared_note": "Requer assinatura Google AI Plus, Pro ou Ultra.",
+      "limits": {
+        "free": 0,
+        "plus_pro": 15,
+        "ultra": 60
+      }
+    }
+  },
+  "model_alias_map": {
+    "nano3": {
+      "name": "Nano Banana 3",
+      "api_id_ref": "gemini-nano-banana-3",
+      "supported_resolutions": ["1k", "2k"],
+      "pool_by_resolution": {
+        "1k": "nano3_1k",
+        "2k": "nano3_2k"
+      },
+      "best_for": "Imagens finais (hero), texto legível, fotorrealismo, até 14 referências, transparência nativa."
+    },
+    "nano2": {
+      "name": "Nano Banana 2.1",
+      "api_id_ref": "gemini-nano-banana-2.1",
+      "supported_resolutions": ["1k"],
+      "pool_by_resolution": {
+        "1k": "nano2_pool"
+      },
+      "best_for": "Uso diário principal, iterações rápidas, rascunhos e lotes (400/dia grátis)."
+    },
+    "nano2-lite": {
+      "name": "Nano Banana 2 Lite",
+      "api_id_ref": "gemini-3.1-flash-lite-image",
+      "supported_resolutions": ["1k"],
+      "pool_by_resolution": {
+        "1k": "nano2_pool"
+      },
+      "best_for": "Velocidade máxima / rascunhos simples (compartilha os 400/dia grátis com NB 2.1)."
+    }
+  },
+  "retired_models": [
+    {
+      "alias": "nano-pro",
+      "name": "Nano Banana Pro",
+      "api_id_ref": "gemini-3-pro-image",
+      "retired_on": "2026-12-22",
+      "reason": "Aposentado do Google Flow em 22/12/2026 (substituído pelo Nano Banana 3)."
+    }
+  ]
+}
