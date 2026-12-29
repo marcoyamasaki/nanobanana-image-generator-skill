@@ -46,10 +46,17 @@ python3 scripts/setup_check.py --host claude
 - When running in **Antigravity**: show **only** Antigravity commands/paths (`agy mcp add gflow gflow mcp run`, `~/.gemini/config/mcp_config.json`, `.agents/skills/google-flow-nano-banana/`). Do **not** mention Claude Code.
 - When running in **Claude Code**: show **only** Claude Code commands/paths (`gflow mcp setup --target claude-code`, `~/.claude/settings.json`, `.claude/skills/google-flow-nano-banana/`). Do **not** mention Antigravity.
 
-Once confirmed, mark setup done:
+Once confirmed, mark setup done (optionally linking profile and account email shown in the quota chart):
 ```bash
-python3 scripts/setup_check.py --host <active-host> --plan <free|plus_pro|ultra> --mark-done
+python3 scripts/setup_check.py --host <active-host> --profile <default|name> --account <email> --plan <free|plus_pro|ultra> --mark-done
 ```
+
+**Security hygiene checklist (verified Dec 29, 2026):**
+- Keep **`uv >= 0.13.10`** (`uv self update`) — fixes **CVE-2026-149508** (ZIP payload obfuscation).
+- Pin `gflow-cli` on install (`uv tool install gflow-cli==0.124.0`) and review release notes before upgrading.
+- Keep **Google Chrome** updated (`gflow` uses system Chrome with OS sandbox, and PyPI `gflow-cli` bounds Playwright well above **CVE-2025-59288** fixed in `1.55.1`).
+- Prefer **`stdio` (`gflow mcp run`)** over exposing `gflow serve` on the network.
+- Profile dirs store Google session cookies on disk (`0700` POSIX / ACLs on Windows) — never commit them to Git and keep full-disk encryption enabled.
 
 ## Persistent Characters (Consistency Across Multiple Images)
 
@@ -108,48 +115,61 @@ python3 scripts/instructions.py sync-flow ilustracao_infantil --project <project
 
 Always follow these steps in order before generating images:
 
-### Step 1: ALWAYS show daily quota bar chart
+### Step 1: ALWAYS show daily quota bar chart (with profile + account email)
 ```bash
+# Active profile:
 python3 scripts/quota.py status
+
+# All profiles side-by-side:
+python3 scripts/quota.py status --all-profiles
+python3 scripts/quota.py profiles
+
+# Switch active profile and link account email label:
+python3 scripts/quota.py use-profile trabalho --account trabalho@gmail.com --plan free
+python3 scripts/quota.py set-account pessoal@gmail.com --profile default
 ```
-If the user says their real counter in the Flow UI differs, reconcile with:
+Always display **which profile & email** is active alongside the bar chart. If the user says their real counter in the Flow UI differs, reconcile with:
 ```bash
-python3 scripts/quota.py set-used --pool <nano3_1k|nano2_pool|upscale_2k> --used N --reset-in-hours H
+python3 scripts/quota.py set-used --profile <name> --pool <nano3_1k|nano2_pool|upscale_2k> --used N --reset-in-hours H
 ```
 
 ### Step 2: Check session (0 credits / 0 image quota)
-- **MCP (preferred):** call `gflow_auth_status`.
-- **CLI:** run `gflow auth status --json`.
+- **MCP (preferred):** call `gflow_auth_status(profile=<name>)`.
+- **CLI:** run `gflow auth status --profile <name> --json`.
+- If an account email is returned and missing from `quota.py`, save it with `python3 scripts/quota.py set-account <email> --profile <name>`.
 
 ### Step 3: Confirm parameters (only ask what is missing)
-1. **Modelo:** default `nano2` / `nano2-lite` (pool **400/dia grátis**) for drafts/batches; reserve `nano3` (**20/dia grátis**) for hero shots, crisp text, transparency, or multi-reference composition.
-2. **Proporção (`aspect`):** `1:1`, `9:16`, `16:9`, `4:3`, or `3:4`.
-3. **Quantidade (`count`):** `1`–`4`.
-4. **Consistência (se solicitado):** qual personagem (`--character`) e/ou cartão de instrução (`--card`).
+1. **Profile / conta:** confirm which saved profile will be used (if more than one exists).
+2. **Modelo:** default `nano2` / `nano2-lite` (pool **400/dia grátis**) for drafts/batches; reserve `nano3` (**20/dia grátis**) for hero shots, crisp text, transparency, or multi-reference composition.
+3. **Proporção (`aspect`):** `1:1`, `9:16`, `16:9`, `4:3`, or `3:4`.
+4. **Quantidade (`count`):** `1`–`4`.
+5. **Consistência (se solicitado):** qual personagem (`--character`) e/ou cartão de instrução (`--card`).
 
 ### Step 4: Pre-flight quota check / dry-run
 ```bash
 python3 scripts/flow_image.py generate \
+  --profile <name> \
   --prompt "lendo um livro no parque" \
   --character luna \
   --card ilustracao_infantil \
   --count 1 \
   --dry-run
 ```
-Or, for direct MCP calls: run `python3 scripts/quota.py check --pool <pool> --count <N>`.
+Or, for direct MCP calls: run `python3 scripts/quota.py check --profile <name> --pool <pool> --count <N>`.
 
 ### Step 5: Generate (prefer MCP tool when connected)
 - **Via MCP (preferred when connected):**
   1. If using a card/character, call `python3 scripts/instructions.py render ...` (or compose with the character's `@Name` + fixed description).
-  2. Call `gflow_generate_image(prompt=..., model=..., aspect=..., count=..., reference_entities=[entity_id], reference_entity_names=[display_name], reference_images=[...], project=..., out_file=...)`.
+  2. Call `gflow_generate_image(prompt=..., model=..., aspect=..., count=..., profile=..., reference_entities=[entity_id], reference_entity_names=[display_name], reference_images=[...], project=..., out_file=...)`.
      *(Only pass `reference_entities` + `reference_entity_names` together as a 1-to-1 pair!)*
-  3. **Only on success**, record usage:
+  3. **Only on success**, record usage under that exact profile:
      ```bash
-     python3 scripts/quota.py record --pool <pool> --count <saved_count> --model <model> --prompt "<short>" --out "<path>"
+     python3 scripts/quota.py record --profile <name> --pool <pool> --count <saved_count> --model <model> --prompt "<short>" --out "<path>"
      ```
 - **Via CLI wrapper (`scripts/flow_image.py`):**
   ```bash
   python3 scripts/flow_image.py generate \
+    --profile <name> \
     --prompt "lendo um livro no parque" \
     --character luna \
     --card ilustracao_infantil \
@@ -157,8 +177,8 @@ Or, for direct MCP calls: run `python3 scripts/quota.py check --pool <pool> --co
     --out-dir ./saida_flow
   ```
 - **Upscale (0 video credits, separate daily pool):**
-  - MCP: `gflow_upscale_image(media_id=..., scale="2k")`
-  - CLI: `python3 scripts/flow_image.py upscale --media-id <uuid> --scale 2k`
+  - MCP: `gflow_upscale_image(media_id=..., scale="2k", profile=...)`
+  - CLI: `python3 scripts/flow_image.py upscale --profile <name> --media-id <uuid> --scale 2k`
 
 ### Step 6: Golden Rule on Errors & Post-Run Report
 - **Never auto-resend ambiguous failures.** If an error reports `charged: "maybe"` or `"yes"`, tell the user to inspect their Flow project (`gflow data list` or Flow UI) before regenerating.

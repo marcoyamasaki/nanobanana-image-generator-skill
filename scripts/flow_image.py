@@ -50,29 +50,33 @@ def _resolve_pool(refs: dict, model: str, resolution: str) -> str:
     return model_info["pool_by_resolution"][resolution]
 
 
-def _check_quota_or_exit(refs: dict, state: dict, pool: str, count: int) -> dict | None:
+def _check_quota_or_exit(refs: dict, state: dict, profile: str, pool: str, count: int) -> dict | None:
     from datetime import datetime, timezone
 
     now = datetime.now(timezone.utc)
     if quota_mod._refresh_all(state, now):
         quota_mod.save_state(state)
-    plan = state.get("plan", "free")
-    snap = quota_mod.get_pool_snapshot(refs, state, pool, plan, now)
+    pdata = quota_mod.get_profile_state(state, profile)
+    plan = pdata.get("plan", "free")
+    snap = quota_mod.get_pool_snapshot(refs, pdata, pool, plan, now)
+    acct = f" ({pdata['account']})" if pdata.get("account") else ""
     if not snap["available"]:
         print(
-            f"[BLOQUEADO] '{snap['display_name']}' não está disponível no plano '{plan}'. "
+            f"[BLOQUEADO] [{profile}{acct}] '{snap['display_name']}' não está disponível no plano '{plan}'. "
             f"{snap['shared_note']}",
             file=sys.stderr,
         )
         return None
     if snap["used"] + count > snap["limit"]:
         print(
-            f"[BLOQUEADO] Cota diária insuficiente em '{snap['display_name']}': "
+            f"[BLOQUEADO] [{profile}{acct}] Cota diária insuficiente em '{snap['display_name']}': "
             f"solicitado={count}, usado={snap['used']}/{snap['limit']}, restante={snap['remaining']}. "
             f"Reset: {snap['reset_display']}",
             file=sys.stderr,
         )
         return None
+    snap["profile"] = profile
+    snap["account"] = pdata.get("account")
     return snap
 
 
@@ -126,11 +130,14 @@ def _print_failure_guidance(rc: int, parsed: dict | None, stdout: str, stderr: s
             print(f"  Saída: {snippet}", file=sys.stderr)
 
 
-def cmd_models(_args: argparse.Namespace) -> int:
+def cmd_models(args: argparse.Namespace) -> int:
     refs = quota_mod.load_refs()
     state = quota_mod.load_state()
-    plan = state.get("plan", "free")
-    print(f"=== Modelos Nano Banana no Google Flow (plano: {refs['plans'][plan]['label']}) ===")
+    profile = quota_mod.resolve_profile_name(state, args.profile)
+    pdata = quota_mod.get_profile_state(state, profile)
+    plan = pdata.get("plan", "free")
+    acct = f" | Conta: {pdata['account']}" if pdata.get("account") else ""
+    print(f"=== Modelos Nano Banana no Google Flow (profile: {profile}{acct} | plano: {refs['plans'][plan]['label']}) ===")
     for alias, info in refs["model_alias_map"].items():
         res_limits = []
         for res in info["supported_resolutions"]:
@@ -149,6 +156,7 @@ def cmd_models(_args: argparse.Namespace) -> int:
 def cmd_generate(args: argparse.Namespace) -> int:
     refs = quota_mod.load_refs()
     state = quota_mod.load_state()
+    profile = quota_mod.resolve_profile_name(state, args.profile)
 
     card = None
     if args.card:
@@ -214,11 +222,12 @@ def cmd_generate(args: argparse.Namespace) -> int:
         return 2
 
     if not args.skip_quota_check:
-        snap = _check_quota_or_exit(refs, state, pool, args.count)
+        snap = _check_quota_or_exit(refs, state, profile, pool, args.count)
         if snap is None:
             return 2
+        acct = f" ({snap['account']})" if snap.get("account") else ""
         print(
-            f"[COTA OK] {snap['display_name']}: {args.count} imagem(ns) "
+            f"[COTA OK] [{profile}{acct}] {snap['display_name']}: {args.count} imagem(ns) "
             f"(uso atual: {snap['used']}/{snap['limit']}, restarão: {snap['remaining'] - args.count})"
         )
 
@@ -230,6 +239,8 @@ def cmd_generate(args: argparse.Namespace) -> int:
         cmd += ["--ref", ref]
     for eid, ename in entity_pairs:
         cmd += ["--reference-entity", eid, "--reference-entity-name", ename]
+    if args.profile or profile != "default":
+        cmd += ["--profile", profile]
     if project:
         cmd += ["--project", project]
     if args.thinking_level:
@@ -258,6 +269,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
         ns = argparse.Namespace(
             pool=pool,
             count=args.count,
+            profile=profile,
             model=model,
             prompt=final_prompt,
             out=out_desc,
@@ -277,6 +289,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             ns = argparse.Namespace(
                 pool=pool,
                 count=saved_count,
+                profile=profile,
                 model=model,
                 prompt=final_prompt,
                 out=args.out_file or args.out_dir or "",
@@ -299,14 +312,18 @@ def cmd_generate(args: argparse.Namespace) -> int:
 def cmd_upscale(args: argparse.Namespace) -> int:
     refs = quota_mod.load_refs()
     state = quota_mod.load_state()
+    profile = quota_mod.resolve_profile_name(state, args.profile)
     pool = f"upscale_{args.scale}"
     if not args.skip_quota_check:
-        snap = _check_quota_or_exit(refs, state, pool, 1)
+        snap = _check_quota_or_exit(refs, state, profile, pool, 1)
         if snap is None:
             return 2
-        print(f"[COTA OK] {snap['display_name']}: uso atual {snap['used']}/{snap['limit']}")
+        acct = f" ({snap['account']})" if snap.get("account") else ""
+        print(f"[COTA OK] [{profile}{acct}] {snap['display_name']}: uso atual {snap['used']}/{snap['limit']}")
 
     cmd = ["gflow", "image", "upscale", args.media_id, "--scale", args.scale]
+    if args.profile or profile != "default":
+        cmd += ["--profile", profile]
     if args.project:
         cmd += ["--project", args.project]
     if args.out_dir:
@@ -320,6 +337,7 @@ def cmd_upscale(args: argparse.Namespace) -> int:
         ns = argparse.Namespace(
             pool=pool,
             count=1,
+            profile=profile,
             model=f"upscale-{args.scale}",
             prompt=f"media_id={args.media_id}",
             out=args.out_dir or "",
@@ -337,17 +355,21 @@ def cmd_upscale(args: argparse.Namespace) -> int:
 def cmd_tool(args: argparse.Namespace) -> int:
     refs = quota_mod.load_refs()
     state = quota_mod.load_state()
+    profile = quota_mod.resolve_profile_name(state, args.profile)
     pool = "tool_image_extract" if args.tool_name == "layers" else "tool_svg_editor"
     if not args.skip_quota_check:
-        snap = _check_quota_or_exit(refs, state, pool, 1)
+        snap = _check_quota_or_exit(refs, state, profile, pool, 1)
         if snap is None:
             return 2
-        print(f"[COTA OK] {snap['display_name']}: uso atual {snap['used']}/{snap['limit']}")
+        acct = f" ({snap['account']})" if snap.get("account") else ""
+        print(f"[COTA OK] [{profile}{acct}] {snap['display_name']}: uso atual {snap['used']}/{snap['limit']}")
 
     if args.tool_name == "layers":
         cmd = ["gflow", "image", "layers", args.source]
     else:
         cmd = ["gflow", "image", "svg", args.source, "--aspect", args.aspect]
+    if args.profile or profile != "default":
+        cmd += ["--profile", profile]
     if args.project:
         cmd += ["--project", args.project]
     if args.out_dir:
@@ -361,6 +383,7 @@ def cmd_tool(args: argparse.Namespace) -> int:
         ns = argparse.Namespace(
             pool=pool,
             count=1,
+            profile=profile,
             model=f"nano3-{args.tool_name}",
             prompt=args.source[:120],
             out=args.out_dir or "",
@@ -380,10 +403,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_models = sub.add_parser("models", help="Lista modelos Nano Banana ativos e cotas do plano.")
+    p_models.add_argument("--profile", default=None, help="Profile gflow (padrão: ativo).")
     p_models.set_defaults(func=cmd_models)
 
     p_gen = sub.add_parser("generate", help="Gera imagens (t2i ou i2i com --ref/--character) respeitando a cota.")
     p_gen.add_argument("--prompt", required=True)
+    p_gen.add_argument("--profile", default=None, help="Profile gflow / conta Google (padrão: ativo).")
     p_gen.add_argument("--model", default=None, help="nano3 | nano2 | nano2-lite (padrão: do cartão ou nano2)")
     p_gen.add_argument("--aspect", choices=["1:1", "9:16", "16:9", "4:3", "3:4"], default=None)
     p_gen.add_argument("--count", type=int, choices=[1, 2, 3, 4], default=1)
@@ -409,6 +434,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_up = sub.add_parser("upscale", help="Faz upscale de imagem gerada no Flow.")
     p_up.add_argument("--media-id", required=True)
+    p_up.add_argument("--profile", default=None, help="Profile gflow / conta Google (padrão: ativo).")
     p_up.add_argument("--scale", choices=["2k", "4k", "8k"], default="2k")
     p_up.add_argument("--project", default=None)
     p_up.add_argument("--out-dir", default=None)
@@ -419,6 +445,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_tool = sub.add_parser("tool", help="Executa Flow Tool NB3 (layers ou svg; planos pagos).")
     p_tool.add_argument("tool_name", choices=["layers", "svg"])
     p_tool.add_argument("--source", required=True, help="Caminho/UUID (layers) ou prompt (svg).")
+    p_tool.add_argument("--profile", default=None, help="Profile gflow / conta Google (padrão: ativo).")
     p_tool.add_argument("--aspect", choices=["1:1", "9:16", "16:9", "4:3", "3:4"], default="1:1")
     p_tool.add_argument("--project", default=None)
     p_tool.add_argument("--out-dir", default=None)

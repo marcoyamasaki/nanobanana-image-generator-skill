@@ -209,39 +209,82 @@ def _host_instructions(host: str) -> str:
     )
 
 
-def _save_setup_state(host: str, plan: str | None) -> None:
+def _check_uv_security() -> dict:
+    import re
+
+    uv_path = shutil.which("uv")
+    if not uv_path:
+        return {
+            "name": "uv",
+            "ok": False,
+            "detail": "não encontrado no PATH",
+            "fix": "Instale o uv (>= 0.13.10): https://docs.astral.sh/uv/",
+        }
+    try:
+        proc = subprocess.run([uv_path, "--version"], capture_output=True, text=True, timeout=10, check=False)
+        ver_str = (proc.stdout or proc.stderr or "").strip()
+        m = re.search(r"(\d+)\.(\d+)\.(\d+)", ver_str)
+        if m:
+            ver = tuple(int(x) for x in m.groups())
+            if ver < (0, 13, 10):
+                return {
+                    "name": "uv",
+                    "ok": False,
+                    "detail": f"{ver_str} (vulnerável a CVE-2026-149508, fix em >= 0.13.10)",
+                    "fix": "Atualize com: uv self update (ou pelo gerenciador de pacotes para >= 0.13.10)",
+                }
+        return {"name": "uv", "ok": True, "detail": f"{uv_path} ({ver_str})", "fix": None}
+    except Exception as exc:  # noqa: BLE001
+        return {"name": "uv", "ok": True, "detail": f"{uv_path} (versão não verificada: {exc})", "fix": None}
+
+
+def _save_setup_state(host: str, plan: str | None, profile: str | None, account: str | None) -> None:
     ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+    prof = (profile or "default").strip()
     state = {
         "completed": True,
         "host": host,
+        "profile": prof,
         "completed_at_utc": datetime.now(timezone.utc).isoformat(),
     }
     if plan:
         state["plan"] = plan
+    if account:
+        state["account"] = account.strip()
     SETUP_STATE_FILE.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    if plan:
-        qdata = {"plan": plan, "pools": {}, "history": []}
-        if QUOTA_STATE_FILE.exists():
-            try:
-                qdata = json.loads(QUOTA_STATE_FILE.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                pass
-        qdata["plan"] = plan
-        QUOTA_STATE_FILE.write_text(json.dumps(qdata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    if plan or profile or account:
+        sys.path.insert(0, str(SKILL_DIR / "scripts"))
+        import quota as quota_mod
+
+        qdata = quota_mod.load_state()
+        pdata = quota_mod.get_profile_state(qdata, prof)
+        if plan:
+            pdata["plan"] = plan
+        if account:
+            pdata["account"] = account.strip()
+        qdata["active_profile"] = prof
+        quota_mod.save_state(qdata)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verifica ambiente e conexão MCP/CLI do Google Flow.")
     parser.add_argument("--host", choices=["antigravity", "claude"], required=True)
     parser.add_argument("--plan", choices=["free", "plus_pro", "ultra"], default=None)
+    parser.add_argument("--profile", default=None, help="Nome do profile gflow (padrão: default).")
+    parser.add_argument("--account", default=None, help="E-mail Google exibido no gráfico de cotas.")
     parser.add_argument("--mark-done", action="store_true", help="Marca o setup inicial como concluído.")
     parser.add_argument("--json", action="store_true", help="Saída em JSON.")
     args = parser.parse_args()
 
     if args.mark_done:
-        _save_setup_state(args.host, args.plan)
-        payload = {"status": "ok", "setup_state": str(SETUP_STATE_FILE), "host": args.host}
+        _save_setup_state(args.host, args.plan, args.profile, args.account)
+        payload = {
+            "status": "ok",
+            "setup_state": str(SETUP_STATE_FILE),
+            "host": args.host,
+            "profile": args.profile or "default",
+        }
         if args.json:
             print(json.dumps(payload, indent=2, ensure_ascii=False))
         else:
@@ -251,8 +294,8 @@ def main() -> int:
     gflow_path = shutil.which("gflow")
     checks = [
         _check_python(),
-        _check_binary("uv", ["uv"], "Instale o uv: https://docs.astral.sh/uv/"),
-        _check_binary("gflow", ["gflow"], "Instale com: uv tool install gflow-cli"),
+        _check_uv_security(),
+        _check_binary("gflow", ["gflow"], "Instale versão fixada: uv tool install gflow-cli==0.124.0"),
         _check_binary(
             "chrome",
             ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"],

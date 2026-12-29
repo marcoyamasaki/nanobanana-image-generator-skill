@@ -145,11 +145,40 @@ python3 scripts/flow_image.py generate \
 
 ---
 
-## 7. Dicas Rápidas
+## 7. Cotas por Profile / Conta Google
+
+O gráfico de cotas mostra sempre **qual profile e e-mail** estão sendo contabilizados:
+
+```bash
+# Definir e-mail exibido no profile padrão
+python3 scripts/quota.py set-account pessoal@gmail.com --profile default
+
+# Criar/alternar para outro profile (ex.: trabalho)
+python3 scripts/quota.py use-profile trabalho --account trabalho@gmail.com --plan free
+
+# Listar todos os profiles ou exibir todos os gráficos
+python3 scripts/quota.py profiles
+python3 scripts/quota.py status --all-profiles
+
+# Reconciliar contador local de um profile específico com a UI do Flow
+python3 scripts/quota.py set-used --profile default --pool nano3_1k --used 5 --reset-in-hours 18
+```
+
+> Lembre-se de autenticar o profile correspondente no `gflow`: `gflow auth login --profile trabalho --browser chrome`.
+
+---
+
+## 8. Auditoria Rápida de Segurança (verificado em 29/12/2026)
+
+| Ferramenta | Principais achados | Como mitigar |
+| :--- | :--- | :--- |
+| **`uv`** | **CVE-2026-149508** (alta, CVSS 8.8, dez/2026) em `uv 0.1.29–0.13.9` (ofuscação de ZIP em pacote malicioso). **CVE-2026-104843** (Windows, fix `>= 0.12.18`). | Atualize com `uv self update` e confirme `uv --version` **`>= 0.13.10`** (`setup_check.py` alerta automaticamente). |
+| **`playwright` / Chromium** | **CVE-2025-59288** (scripts macOS sem validação TLS, fix `>= 1.55.1`). CVEs antigos de Chromium se o navegador estiver desatualizado. | Mantenha o **Google Chrome do sistema atualizado** (o `gflow` usa `channel=chrome` com sandbox nativo) e Playwright atualizado via PyPI. |
+| **`gflow-cli`** | Sem CVEs públicos conhecidos; código aberto MIT com `gitleaks`, SonarCloud e OpenSSF Scorecard. **Riscos reais de design:** (1) cookies de sessão Google salvos em disco; (2) automação não-oficial sujeita aos Termos de Uso do Google; (3) cadeia de suprimentos (mantenedor único). | (1) Ative criptografia de disco (BitLocker / FileVault / LUKS) e nunca suba pastas de profile no Git; (2) use uma conta dedicada se quiser reduzir impacto; (3) fixe versão (`uv tool install gflow-cli==0.124.0`) e prefira `stdio` (`gflow mcp run`) em vez de `gflow serve`; (4) opcionalmente defina `GFLOW_CLI_MAX_CREDITS=0` para travar gasto de créditos de vídeo mantendo imagens. |
+
+---
+
+## 9. Dicas Rápidas
 
 - **Cota compartilhada entre Antigravity e Claude Code:** se usar os dois no mesmo PC, crie um link simbólico (symlink) de uma pasta da skill para a outra (ou para um diretório comum) para ambos atualizarem o mesmo `assets/quota_state.json`, `characters_registry.json` e `instruction_cards.json`.
-- **Um cliente gerando por vez:** evite disparar gerações simultâneas no Antigravity e no Claude Code para não travar o perfil do Chrome.
-- **Reconciliar contador local com a UI do Flow:**
-  ```bash
-  python3 scripts/quota.py set-used --pool nano3_1k --used 5 --reset-in-hours 18
-  ```
+- **Um processo por profile por vez:** evite disparar gerações simultâneas no mesmo profile (o `gflow` bloqueia com `ProfileLockedError`).
