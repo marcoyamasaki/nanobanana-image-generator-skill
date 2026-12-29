@@ -51,19 +51,27 @@ Once confirmed, mark setup done (optionally linking profile and account email sh
 python3 scripts/setup_check.py --host <active-host> --profile <default|name> --account <email> --plan <free|plus_pro|ultra> --mark-done
 ```
 
-**Security hygiene checklist (verified Dec 29, 2026):**
-- Keep **`uv >= 0.13.10`** (`uv self update`) — fixes **CVE-2026-149508** (ZIP payload obfuscation).
-- Pin `gflow-cli` on install (`uv tool install gflow-cli==0.124.0`) and review release notes before upgrading.
-- Keep **Google Chrome** updated (`gflow` uses system Chrome with OS sandbox, and PyPI `gflow-cli` bounds Playwright well above **CVE-2025-59288** fixed in `1.55.1`).
-- Prefer **`stdio` (`gflow mcp run`)** over exposing `gflow serve` on the network.
-- Profile dirs store Google session cookies on disk (`0700` POSIX / ACLs on Windows) — never commit them to Git and keep full-disk encryption enabled.
+**Security hardening enforced by the skill layer (verified Dec 29, 2026):**
+- `setup_check.py` checks **`uv >= 0.13.10`** (**CVE-2026-149508** / **CVE-2026-104843**), **`playwright >= 1.55.1`** (**CVE-2025-59288**), and **POSIX `0700` permissions** on `profile_*` session cookie dirs.
+- Install commands pin **`gflow-cli==0.124.0`** (review release diffs before upgrading).
+- `flow_image.py` sets **`GFLOW_CLI_MAX_CREDITS=0`** by default in subprocess `env` (hard-blocks accidental video credit spend while still generating images and upscales!). Also add `"env": { "GFLOW_CLI_MAX_CREDITS": "0" }` to the MCP `gflow` entry in `mcp_config.json`.
+- Keep **Google Chrome** updated (`gflow` uses system Chrome with OS sandbox) and prefer **`stdio` (`gflow mcp run`)** over exposing `gflow serve` on the network.
+
+## Quality-First Model Rotation & Auto 2K Upscale Rule (Default)
+
+Always consume daily image quotas in **highest-quality order first**, then upscale every generated 1K image to **2K** using the separate `upscale_2k` quota (0 Flow video credits):
+
+1. **`nano3` (Nano Banana 3, 1K nativo)** — `nano3_1k` (`20/dia` Free, `150/dia` Plus/Pro, `600/dia` Ultra) — **START HERE!**
+2. **`nano2` (Nano Banana 2.1, 1K)** — `nano2_pool` (`400/dia` Free, `1.000/dia` Plus/Pro/Ultra) — **auto-fallback when `nano3_1k` runs out.**
+3. **`nano2-lite` (Nano Banana 2 Lite, 1K)** — shares `nano2_pool` — ultra-fast fallback / explicit draft mode.
+4. **Mandatory Auto 2K Upscale (`--upscale 2k`, default):** right after each 1K generation succeeds, run `gflow image upscale <media_id> --scale 2k` (or MCP `gflow_upscale_image(media_id=..., scale="2k", profile=...)`) using the `upscale_2k` pool (`200/dia` Free, `500/dia` Plus/Pro/Ultra). Pass `--no-upscale` only when the user explicitly wants 1K only.
 
 ## Persistent Characters (Consistency Across Multiple Images)
 
 Use whenever the user asks to keep the same character across multiple images.
 
 - **Local portable registry:** `references/characters_registry.json` (+ portraits saved in `assets/characters/`).
-- **Zero-credit creation rule:** ALWAYS generate the base portrait first on the **free daily image quota** (`nano2` or `nano3`), then create the Flow `CHARACTER` entity from `--image` (MCP `gflow_character_create(image=...)` costs **0 Flow video credits**). Avoid `face_prompt` unless the user explicitly approves spending video credits!
+- **Zero-credit creation rule:** ALWAYS generate the base portrait first on the **free daily image quota** (`nano3` 1K → `nano2` 1K), then create the Flow `CHARACTER` entity from `--image` (MCP `gflow_character_create(image=...)` costs **0 Flow video credits**). Avoid `face_prompt` unless the user explicitly approves spending video credits!
 - **1-to-1 pairing rule on `flow.google.com`:** Whenever attaching a saved Flow Character, **always** pass `reference_entities` (entity UUID) paired **1-to-1** with `reference_entity_names` (exact display name) — plus `@Name` in the prompt. Passing an ID without its matching name fails with exit `36`.
 
 ```bash
@@ -91,7 +99,7 @@ python3 scripts/characters.py create-flow \
 Use whenever the user wants a repeatable visual style, palette, lighting, composition, or negative constraints across multiple generations.
 
 - **Dual-mode design (`references/instruction_cards.json`):**
-  1. **Local prompt injection (works on ALL hosts — `flow.google.com` and `labs.google`):** Built-in cards (`ilustracao_infantil`, `documentario_cinematografico`, `thumbnail_youtube`) plus any custom cards you add are injected deterministically into the final prompt (zero extra quota!).
+  1. **Local prompt injection (works on ALL hosts — `flow.google.com` and `labs.google`):** Built-in cards (`ilustracao_infantil`, `documentario_cinematografico`, `thumbnail_youtube`) plus any custom cards you add are injected deterministically into the final prompt (zero extra quota!). All presets use `default_model: "auto"` (quality-first rotation).
   2. **Optional native Flow sync (`sync-flow`):** Exports `brief.toml` and calls `gflow instructions apply` + `toggle-mode --on`. Note: on accounts served `flow.google.com`, native `gflow instructions` currently returns **exit 36** (not yet ported by `gflow-cli`); `instructions.py sync-flow` handles exit `36` gracefully and tells you to keep using `--card` / `render`.
 
 ```bash
@@ -102,7 +110,7 @@ python3 scripts/instructions.py add \
   --card-id meu_canal \
   --title "Meu Canal" \
   --style "..." --lighting "..." --palette "..." --composition "..." --avoid "..." \
-  --default-model nano2 --default-aspect 16:9
+  --default-model auto --default-aspect 16:9
 
 # Render combined prompt for MCP gflow_generate_image call:
 python3 scripts/instructions.py render --card-id ilustracao_infantil --character luna --prompt "lendo um livro no parque"
@@ -140,12 +148,13 @@ python3 scripts/quota.py set-used --profile <name> --pool <nano3_1k|nano2_pool|u
 
 ### Step 3: Confirm parameters (only ask what is missing)
 1. **Profile / conta:** confirm which saved profile will be used (if more than one exists).
-2. **Modelo:** default `nano2` / `nano2-lite` (pool **400/dia grátis**) for drafts/batches; reserve `nano3` (**20/dia grátis**) for hero shots, crisp text, transparency, or multi-reference composition.
-3. **Proporção (`aspect`):** `1:1`, `9:16`, `16:9`, `4:3`, or `3:4`.
-4. **Quantidade (`count`):** `1`–`4`.
-5. **Consistência (se solicitado):** qual personagem (`--character`) e/ou cartão de instrução (`--card`).
+2. **Modelo (padrão `auto` = ordem de qualidade):** **`nano3` 1K** primeiro → **`nano2` 1K** → **`nano2-lite` 1K**, salvo se o usuário pedir outro modelo explicitamente.
+3. **Upscale (padrão `2k` automático):** aplica `upscale_2k` (0 créditos de vídeo) logo após gerar em 1K, salvo se `--no-upscale` for solicitado.
+4. **Proporção (`aspect`):** `1:1`, `9:16`, `16:9`, `4:3`, or `3:4`.
+5. **Quantidade (`count`):** `1`–`4`.
+6. **Consistência (se solicitado):** qual personagem (`--character`) e/ou cartão de instrução (`--card`).
 
-### Step 4: Pre-flight quota check / dry-run
+### Step 4: Pre-flight quota check / dry-run (shows Step 1/2 generate + Step 2/2 2K upscale)
 ```bash
 python3 scripts/flow_image.py generate \
   --profile <name> \
@@ -155,18 +164,22 @@ python3 scripts/flow_image.py generate \
   --count 1 \
   --dry-run
 ```
-Or, for direct MCP calls: run `python3 scripts/quota.py check --profile <name> --pool <pool> --count <N>`.
+Or, for direct MCP calls: check BOTH generation pool and `upscale_2k`:
+```bash
+python3 scripts/quota.py check --profile <name> --pool <nano3_1k|nano2_pool> --count <N>
+python3 scripts/quota.py check --profile <name> --pool upscale_2k --count <N>
+```
 
-### Step 5: Generate (prefer MCP tool when connected)
+### Step 5: Generate + Auto-Upscale 2K (prefer MCP tool when connected)
 - **Via MCP (preferred when connected):**
   1. If using a card/character, call `python3 scripts/instructions.py render ...` (or compose with the character's `@Name` + fixed description).
-  2. Call `gflow_generate_image(prompt=..., model=..., aspect=..., count=..., profile=..., reference_entities=[entity_id], reference_entity_names=[display_name], reference_images=[...], project=..., out_file=...)`.
-     *(Only pass `reference_entities` + `reference_entity_names` together as a 1-to-1 pair!)*
-  3. **Only on success**, record usage under that exact profile:
+  2. Call `gflow_generate_image(prompt=..., model=<best_available: nano3 then nano2>, aspect=..., count=..., profile=..., reference_entities=[entity_id], reference_entity_names=[display_name], reference_images=[...], project=..., out_file=...)`.
+  3. **Only on success**, record usage:
      ```bash
      python3 scripts/quota.py record --profile <name> --pool <pool> --count <saved_count> --model <model> --prompt "<short>" --out "<path>"
      ```
-- **Via CLI wrapper (`scripts/flow_image.py`):**
+  4. Immediately run **`gflow_upscale_image(media_id=<returned_id>, scale="2k", profile=<name>)`** and record `upscale_2k` on success (unless the user asked for 1K only or `upscale_2k` quota is exhausted).
+- **Via CLI wrapper (`scripts/flow_image.py` — handles both steps automatically + `GFLOW_CLI_MAX_CREDITS=0`):**
   ```bash
   python3 scripts/flow_image.py generate \
     --profile <name> \
@@ -176,9 +189,6 @@ Or, for direct MCP calls: run `python3 scripts/quota.py check --profile <name> -
     --count 1 \
     --out-dir ./saida_flow
   ```
-- **Upscale (0 video credits, separate daily pool):**
-  - MCP: `gflow_upscale_image(media_id=..., scale="2k", profile=...)`
-  - CLI: `python3 scripts/flow_image.py upscale --profile <name> --media-id <uuid> --scale 2k`
 
 ### Step 6: Golden Rule on Errors & Post-Run Report
 - **Never auto-resend ambiguous failures.** If an error reports `charged: "maybe"` or `"yes"`, tell the user to inspect their Flow project (`gflow data list` or Flow UI) before regenerating.

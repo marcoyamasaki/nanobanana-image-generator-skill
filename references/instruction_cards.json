@@ -10,7 +10,7 @@
       "composition": "enquadramento limpo e legível, personagem bem destacado, fundo organizado sem poluição visual",
       "avoid": "sem realismo assustador, sem distorções anatômicas, sem texto aleatório/ilegível, sem marcas d'água visíveis",
       "default_aspect": "16:9",
-      "default_model": "nano2",
+      "default_model": "auto",
       "enabled": true
     },
     "documentario_cinematografico": {
@@ -21,7 +21,7 @@
       "composition": "composição editorial em regra dos terços, profundidade de campo rasa, lente 35mm ou 50mm",
       "avoid": "sem aparência plástica/3D artificial, sem saturação exagerada, sem texto aleatório, sem marcas d'água visíveis",
       "default_aspect": "16:9",
-      "default_model": "nano3",
+      "default_model": "auto",
       "enabled": true
     },
     "thumbnail_youtube": {
@@ -32,7 +32,7 @@
       "composition": "close ou plano médio, espaço limpo para texto posterior, leitura instantânea mesmo em tamanho pequeno",
       "avoid": "sem excesso de elementos pequenos, sem poluição no fundo, sem texto gerado distorcido",
       "default_aspect": "16:9",
-      "default_model": "nano3",
+      "default_model": "auto",
       "enabled": true
     }
   }

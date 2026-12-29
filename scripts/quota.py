@@ -280,8 +280,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         _print_profile_chart(refs, pname, pdata, plan, now, pname == state.get("active_profile"))
 
     print()
-    print("Dica de economia: use 'nano2' / 'nano2-lite' (pool de 400/dia grátis) para rascunhos")
-    print("e reserve 'nano3' (20/dia grátis) para imagens finais, texto, transparência e referências.")
+    print("Política padrão (ordem de qualidade): nano3 1K -> nano2 1K -> nano2-lite 1K + upscale automático 2K.")
     return 0
 
 

@@ -38,13 +38,20 @@ Esta skill conecta o **Antigravity** ou o **Claude Code** à sua conta do **Goog
 ## 3. Instalação Única (no seu computador local)
 
 ```bash
-uv tool install gflow-cli
+# Garanta uv >= 0.13.10 (corrige CVE-2026-149508)
+uv self update
+uv --version
+
+# Instale gflow-cli com versão fixada + navegador
+uv tool install gflow-cli==0.124.0
 uv tool run --from gflow-cli playwright install chromium
+
+# Login único no Chrome e verificação
 gflow auth login --browser chrome
 gflow auth status
 ```
 
-*(O login inicial abre uma janela real do Chrome e precisa de interface gráfica local.)*
+*(Política padrão da skill: gerar pela **ordem de qualidade primeiro** — `nano3` 1K → `nano2` 1K → `nano2-lite` 1K — e aplicar **upscale automático em 2K** usando a cota `upscale_2k`, tudo com `GFLOW_CLI_MAX_CREDITS=0` para travar gasto de vídeo.)*
 
 ---
 

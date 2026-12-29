@@ -1,8 +1,15 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "last_verified": "2026-12-29",
   "source_url": "https://support.google.com/flow/answer/16729550?hl=en&co=GENIE.Platform%3DDesktop",
+  "quality_rotation_order": [
+    { "model": "nano3", "resolution": "1k", "pool": "nano3_1k" },
+    { "model": "nano2", "resolution": "1k", "pool": "nano2_pool" },
+    { "model": "nano2-lite", "resolution": "1k", "pool": "nano2_pool" }
+  ],
+  "default_upscale_scale": "2k",
   "notes": [
+    "Default generation policy: consume highest quality first (nano3 1K -> nano2 1K -> nano2-lite 1K), then auto-upscale each generated image to 2K using the separate upscale_2k quota.",
     "All image generations and upscales in Google Flow currently cost 0 Flow video credits.",
     "The 50 free daily Flow credits apply only to video models (Omni Flash 1.2 / Veo 3.1 Lite), not images.",
     "Each image pool resets on a rolling 24-hour window starting from the FIRST generation in that pool (not midnight PT).",
@@ -10,7 +17,8 @@
     "Nano Banana 2.1 and Nano Banana 2 Lite share a single combined daily pool.",
     "Nano Banana Pro was retired from Google Flow on 2026-12-22.",
     "Google Flow has no official public API or MCP server; Gemini API currently has NO free tier for any Nano Banana model.",
-    "gflow-cli cannot read daily image quotas directly from Flow (only video credits), so quota.py tracks them locally."
+    "gflow-cli cannot read daily image quotas directly from Flow (only video credits), so quota.py tracks them locally.",
+    "Security defaults: require uv >= 0.13.10 (CVE-2026-149508), pin gflow-cli==0.124.0, enforce GFLOW_CLI_MAX_CREDITS=0 in subprocesses, verify Playwright >= 1.55.1 (CVE-2025-59288), and check POSIX 0700 profile permissions."
   ],
   "plans": {
     "free": {

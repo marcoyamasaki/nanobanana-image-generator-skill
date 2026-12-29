@@ -297,7 +297,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("--composition", default="")
     p_add.add_argument("--avoid", default="")
     p_add.add_argument("--default-aspect", choices=["1:1", "9:16", "16:9", "4:3", "3:4"], default="16:9")
-    p_add.add_argument("--default-model", choices=["nano3", "nano2", "nano2-lite"], default="nano2")
+    p_add.add_argument("--default-model", choices=["auto", "nano3", "nano2", "nano2-lite"], default="auto")
     p_add.set_defaults(func=cmd_add)
 
     p_rm = sub.add_parser("remove", help="Remove um cartão local.")

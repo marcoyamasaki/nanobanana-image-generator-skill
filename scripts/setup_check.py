@@ -174,33 +174,34 @@ def _check_mcp_config(host: str) -> dict:
 def _host_instructions(host: str) -> str:
     if host == "antigravity":
         return (
-            "Guia de conexão (Antigravity):\n"
-            "  1. Instale o gflow-cli (ponte MCP/CLI não-oficial, código aberto MIT):\n"
-            "       uv tool install gflow-cli\n"
+            "Guia de conexão segura (Antigravity):\n"
+            "  1. Atualize o uv (>= 0.13.10, corrige CVE-2026-149508) e instale gflow-cli fixado:\n"
+            "       uv self update\n"
+            "       uv tool install gflow-cli==0.124.0\n"
             "       uv tool run --from gflow-cli playwright install chromium\n"
             "  2. Autentique uma vez no navegador Chrome (requer interface gráfica local):\n"
             "       gflow auth login --browser chrome\n"
-            "  3. Registre o servidor MCP no Antigravity:\n"
+            "  3. Registre o servidor MCP (stdio, sem porta aberta) no Antigravity:\n"
             "       CLI: agy mcp add gflow gflow mcp run && agy mcp list\n"
             "       App: Plugins > Installed > MCP Servers > Copy Config File Path\n"
             "       IDE: menu '...' do painel do agente > MCP Servers > Manage > View raw config\n"
-            '       JSON: { "mcpServers": { "gflow": { "command": "gflow", "args": ["mcp", "run"] } } }\n'
+            '       JSON (trava gasto de vídeo com GFLOW_CLI_MAX_CREDITS=0):\n'
+            '         { "mcpServers": { "gflow": { "command": "gflow", "args": ["mcp", "run"], "env": { "GFLOW_CLI_MAX_CREDITS": "0" } } } }\n'
             "  4. Skill local esperada em:\n"
             "       .agents/skills/google-flow-nano-banana/  ou  ~/.gemini/config/skills/google-flow-nano-banana/\n"
             "  5. Nota: nenhuma chave GEMINI_API_KEY é necessária para cotas gratuitas do Flow."
         )
     return (
-        "Guia de conexão (Claude Code):\n"
-        "  1. Instale o gflow-cli (ponte MCP/CLI não-oficial, código aberto MIT):\n"
-        "       uv tool install gflow-cli\n"
+        "Guia de conexão segura (Claude Code):\n"
+        "  1. Atualize o uv (>= 0.13.10, corrige CVE-2026-149508) e instale gflow-cli fixado:\n"
+        "       uv self update\n"
+        "       uv tool install gflow-cli==0.124.0\n"
         "       uv tool run --from gflow-cli playwright install chromium\n"
         "  2. Autentique uma vez no navegador Chrome (requer interface gráfica local):\n"
         "       gflow auth login --browser chrome\n"
-        "  3. Registre no Claude Code (escolha APENAS UMA opção para não duplicar tools):\n"
-        "       Opção A (MCP apenas): gflow mcp setup --target claude-code && claude mcp list\n"
-        "       Opção B (Plugin):     claude plugin marketplace add ffroliva/gflow-cli\n"
-        "                             claude plugin install gflow@gflow-cli\n"
-        "                             claude plugin enable gflow@gflow-cli\n"
+        "  3. Registre no Claude Code (Opção A, stdio, sem porta aberta):\n"
+        "       gflow mcp setup --target claude-code && claude mcp list\n"
+        '       (Recomendado adicionar env "GFLOW_CLI_MAX_CREDITS": "0" para travar gasto de vídeo.)\n'
         "  4. Permissões sugeridas em ~/.claude/settings.json:\n"
         '       "Bash(python3 *google-flow-nano-banana/scripts/*)"\n'
         "  5. Skill local esperada em:\n"
@@ -267,6 +268,77 @@ def _save_setup_state(host: str, plan: str | None, profile: str | None, account:
         quota_mod.save_state(qdata)
 
 
+def _check_playwright_security() -> dict:
+    import re
+
+    uv_path = shutil.which("uv")
+    if not uv_path or not shutil.which("gflow"):
+        return {
+            "name": "playwright_sec",
+            "ok": True,
+            "detail": "verificação pendente (gflow não instalado ainda)",
+            "fix": None,
+        }
+    try:
+        proc = subprocess.run(
+            [uv_path, "tool", "run", "--from", "gflow-cli", "python", "-c",
+             "import importlib.metadata as m; print(m.version('playwright'))"],
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        ver_str = (proc.stdout or "").strip()
+        m = re.search(r"(\d+)\.(\d+)\.(\d+)", ver_str)
+        if m:
+            ver = tuple(int(x) for x in m.groups())
+            if ver < (1, 55, 1):
+                return {
+                    "name": "playwright_sec",
+                    "ok": False,
+                    "detail": f"playwright {ver_str} (vulnerável a CVE-2025-59288, fix em >= 1.55.1)",
+                    "fix": "Atualize gflow-cli/playwright: uv tool install --force gflow-cli==0.124.0",
+                }
+            return {"name": "playwright_sec", "ok": True, "detail": f"playwright {ver_str} (>= 1.55.1)", "fix": None}
+    except Exception:  # noqa: BLE001
+        pass
+    return {"name": "playwright_sec", "ok": True, "detail": "versão não consultada", "fix": None}
+
+
+def _check_profile_permissions() -> dict:
+    if os.name != "posix":
+        return {"name": "profile_perms", "ok": True, "detail": "Windows ACLs (verifique manualmente se necessário)", "fix": None}
+    candidates = [
+        Path.home() / ".local" / "share" / "gflow-cli",
+        Path.home() / "Library" / "Application Support" / "gflow-cli",
+    ]
+    insecure: list[str] = []
+    checked = 0
+    for base in candidates:
+        if not base.exists():
+            continue
+        for pdir in base.glob("profile_*"):
+            if pdir.is_dir():
+                checked += 1
+                mode = pdir.stat().st_mode & 0o777
+                if mode & 0o077:
+                    insecure.append(f"{pdir} ({oct(mode)})")
+    if insecure:
+        fix_cmds = "\n".join(f"chmod 700 '{item.split(' (')[0]}'" for item in insecure)
+        return {
+            "name": "profile_perms",
+            "ok": False,
+            "detail": f"permissão aberta em cookies de sessão: {', '.join(insecure)}",
+            "fix": fix_cmds,
+        }
+    return {
+        "name": "profile_perms",
+        "ok": True,
+        "detail": f"{checked} profile(s) verificado(s) (0700 ok)" if checked else "nenhum profile salvo ainda",
+        "fix": None,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verifica ambiente e conexão MCP/CLI do Google Flow.")
     parser.add_argument("--host", choices=["antigravity", "claude"], required=True)
@@ -296,6 +368,8 @@ def main() -> int:
         _check_python(),
         _check_uv_security(),
         _check_binary("gflow", ["gflow"], "Instale versão fixada: uv tool install gflow-cli==0.124.0"),
+        _check_playwright_security(),
+        _check_profile_permissions(),
         _check_binary(
             "chrome",
             ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome"],
