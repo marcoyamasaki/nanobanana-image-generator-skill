@@ -14,6 +14,7 @@ Use this skill to generate, edit (image-to-image / references), and upscale imag
 3. **Zero API key required:** No `GEMINI_API_KEY` is needed to consume Google Flow's daily image quotas.
 4. **Context hygiene:** Do **not** inline/load generated PNGs into context unless the user explicitly asks to inspect them. Print clickable `file://` links to output files/folders instead.
 5. **Retired model blocked:** `nano-pro` (**Nano Banana Pro**) was retired from Google Flow on **2026-12-22**. Never use or recommend it.
+6. **STRICT — Nano Banana ONLY (no fallback previews):** When this skill is active, **NEVER** generate images (not even "concept previews" or mockups) using any other built-in or external image generator (non-Google-Flow / non-Nano-Banana tools), to avoid confusing the user about which model/quota produced the image. If Google Flow (`gflow`) is not installed, not authenticated, or unavailable in the current environment (e.g., remote VM), **stop**, inform the user clearly, and provide only the dry-run plan and/or the ready-to-run prompt/command.
 
 ## Official Daily Image Quotas (0 Flow Video Credits)
 
