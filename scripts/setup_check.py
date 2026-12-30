@@ -394,12 +394,25 @@ def main() -> int:
     )
 
     all_ok = all(c["ok"] for c in checks)
+    upscale_2k_info = (
+        "O upscale 2K NÃO é executado automaticamente. Quando quiser maior resolução, "
+        "peça explicitamente (ex.: '--upscale 2k' ou 'flow_image.py upscale --scale 2k') — "
+        "usa a cota separada upscale_2k (200/dia Free, 500/dia Plus/Pro/Ultra, 0 créditos de vídeo)."
+    )
+    multi_account_warning = (
+        "É tecnicamente possível usar vários profiles/contas Google separadas para acompanhar cotas individuais, "
+        "mas isso fica por conta e risco do usuário. Pelos Termos de Uso e Política de Uso Proibido de IA Generativa "
+        "do Google, contornar limites/cotas com múltiplas contas ou automação pode causar bloqueio 'atividade incomum' "
+        "(horas/dias), limitação de taxa e até suspensão da conta e de contas relacionadas (mesmo IP/dispositivo/recuperação)."
+    )
     result = {
         "host": args.host,
         "profile": args.profile or "default",
         "all_ok": all_ok,
         "login_required": login_required,
         "login_prompt": login_prompt,
+        "upscale_2k_info": upscale_2k_info,
+        "multi_account_warning": multi_account_warning,
         "setup_done_flag": SETUP_STATE_FILE.exists(),
         "checks": checks,
         "account_safety_warning": (
@@ -424,8 +437,12 @@ def main() -> int:
             print("Ação necessária (Login Google Flow):")
             print(f"  {login_prompt}")
         print()
-        print("Aviso de Segurança / Termos de Uso:")
+        print("Dica de 1º uso — Upscale 2K opcional:")
+        print(f"  {upscale_2k_info}")
+        print()
+        print("Aviso de Segurança / Termos de Uso (automação e múltiplas contas):")
         print(f"  {result['account_safety_warning']}")
+        print(f"  {multi_account_warning}")
         if not all_ok:
             print()
             print(_host_instructions(args.host))

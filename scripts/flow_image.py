@@ -386,7 +386,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             if not up_snap["available"] or up_snap["used"] + args.count > up_snap["limit"]:
                 print(
                     f"[AVISO] Cota upscale_2k insuficiente ({up_snap['used']}/{up_snap['limit']}); "
-                    "a imagem será gerada em 1K sem upscale 2K automático.",
+                    "a imagem será gerada em 1K sem upscale 2K.",
                     file=sys.stderr,
                 )
                 want_upscale = False
@@ -439,7 +439,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             if args.out_dir:
                 up_cmd += ["--out-dir", args.out_dir]
             up_cmd.append("--json")
-            print(f"[STEP 2/2] Upscale automático 2K (0 créditos de vídeo; arquivo final inclui '__{up_tag}'):")
+            print(f"[STEP 2/2] Upscale 2K solicitado (0 créditos de vídeo; arquivo final inclui '__{up_tag}'):")
             _run_gflow(up_cmd, True)
         return 0
 
@@ -477,7 +477,7 @@ def cmd_generate(args: argparse.Namespace) -> int:
             media_ids = _extract_media_ids(parsed)
             if not media_ids:
                 print(
-                    "[AVISO] Upscale 2K automático pulado: nenhum media_id encontrado na saída JSON do gflow. "
+                    "[AVISO] Upscale 2K pulado: nenhum media_id encontrado na saída JSON do gflow. "
                     "Rode manualmente: python3 scripts/flow_image.py upscale --media-id <UUID> --scale 2k",
                     file=sys.stderr,
                 )
@@ -655,10 +655,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_gen.add_argument(
         "--upscale",
         choices=["2k", "none"],
-        default="2k",
-        help="Padrão: 2k automático após gerar em 1K (usa cota upscale_2k, 0 créditos de vídeo).",
+        default="none",
+        help="Opcional: passe '--upscale 2k' para ampliar após gerar (NÃO roda automaticamente; usa cota upscale_2k).",
     )
-    p_gen.add_argument("--no-upscale", action="store_true", help="Desativa o upscale 2K automático.")
+    p_gen.add_argument("--no-upscale", action="store_true", help="Mantido por compatibilidade (upscale já é desativado por padrão).")
     p_gen.add_argument("--ref", action="append", help="Imagem local ou UUID Flow (pode repetir).")
     p_gen.add_argument(
         "--character",

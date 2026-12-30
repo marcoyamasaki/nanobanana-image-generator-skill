@@ -16,12 +16,17 @@ Use this skill to generate, edit (image-to-image / references), and upscale imag
 5. **Retired model blocked:** `nano-pro` (**Nano Banana Pro**) was retired from Google Flow on **2026-12-22**. Never use or recommend it.
 6. **STRICT — Nano Banana ONLY (ask before fallback previews):** While Google Flow Nano Banana quotas are available, **NEVER** generate images (not even previews or mockups) using any other built-in or external image generator. **Only when no Nano Banana quota is available** (all daily pools exhausted, showing the next BRT reset time) — or when `gflow` is unavailable in the environment — **stop and ask the user first** whether they want to use another available tool solely for a **preview or mockup**. Never invoke another image generator silently, and if approved, clearly label the output as coming from that other tool (not Nano Banana / Google Flow).
 7. **Model name in every generated filename (mandatory):** Always include the exact model/resolution slug in the output filename using `__<slug>`:
-   - `nano3` 1K → `<name>__nano3-1k.png` (after auto 2K upscale → `<name>__nano3-1k-up2k.png`)
-   - `nano2` 1K → `<name>__nano2-1k.png` (after auto 2K upscale → `<name>__nano2-1k-up2k.png`)
-   - `nano2-lite` 1K → `<name>__nano2-lite-1k.png` (after auto 2K upscale → `<name>__nano2-lite-1k-up2k.png`)
+   - `nano3` 1K → `<name>__nano3-1k.png` (if user requests 2K upscale → `<name>__nano3-1k-up2k.png`)
+   - `nano2` 1K → `<name>__nano2-1k.png` (if user requests 2K upscale → `<name>__nano2-1k-up2k.png`)
+   - `nano2-lite` 1K → `<name>__nano2-lite-1k.png` (if user requests 2K upscale → `<name>__nano2-lite-1k-up2k.png`)
    - `nano3` 2K native → `<name>__nano3-2k.png`
    - Approved non-Nano-Banana preview/mockup fallback → `<name>__<tool>-preview.png`
-   `flow_image.py` enforces this automatically for `--out-file`, `--out-dir`, multi-image outputs, and auto-2K upscales. When calling MCP `gflow_generate_image` directly, pass `out_file="<slug>__<model>-1k.png"` and rename any upscaled file with `__<model>-1k-up2k`.
+   `flow_image.py` enforces this automatically for `--out-file`, `--out-dir`, multi-image outputs, and requested 2K upscales. When calling MCP `gflow_generate_image` directly, pass `out_file="<slug>__<model>-1k.png"` and rename any upscaled file with `__<model>-1k-up2k`.
+8. **NO automatic 2K upscale (inform on first use):** Do **NOT** run 2K upscale automatically after generating an image. On the **first use**, explicitly inform the user that optional **2K upscale** is available (`--upscale 2k` / `flow_image.py upscale --scale 2k` / MCP `gflow_upscale_image`, consuming the separate `upscale_2k` pool: **200/dia** Free, **500/dia** Plus/Pro/Ultra, **0 Flow video credits**).
+9. **Multi-account / separate accounts warning (at user's own risk):** This skill supports isolated profiles (`quota.py use-profile` / `gflow --profile`) to track quotas per legitimate account separately (e.g., personal vs. work). **Using multiple Google accounts or rotating profiles to bypass daily quotas/limits is at the user's own risk and may trigger blocking or suspension by Google:**
+   - **Google Terms of Service** (`https://policies.google.com/terms`, effective July 30, 2026) prohibit bypassing systems/protective measures, hiding/misrepresenting identity to violate terms, and unauthorized automated access.
+   - **Generative AI Prohibited Use Policy** (`https://policies.google.com/terms/generative-ai/use-policy`, update announced Jan 5, 2027) prohibits circumventing abuse protections and authorizes Google to limit, block, suspend, or terminate access.
+   - **Anti-abuse enforcement in Google Flow:** running multiple accounts on the same machine/IP can look like account pooling/rotation to automated anti-abuse systems, triggering short-term rate limits (*"You're requesting generations too quickly"*), **"unusual activity" / Error 403** lockouts lasting hours to days (even on paid Pro/Ultra plans), and **cascading suspension risk** across related accounts linked by IP, device, cookies, recovery phone/email, or payment profile (potentially affecting Gmail, Drive, Photos, YouTube). Appeals via `accounts.google.com` (*Start Appeal*) have no guarantee of reinstatement.
 
 ## Official Daily Image Quotas (0 Flow Video Credits)
 
@@ -64,6 +69,9 @@ python3 scripts/setup_check.py --host <active-host> --profile <default|name> --a
 - If the user is **not logged in** (`login_required: true`), explicitly inform them and **ask permission before running** `gflow auth login --browser chrome` (mentioning they can pick any Google account/email inside the Chrome window).
   - Once approved **on a local desktop with GUI**: run `gflow auth login --browser chrome` (or `--profile <name>`), then re-check `gflow auth status` and save the email with `quota.py set-account`.
   - If running in a **headless remote VM** where the user cannot interact with a Chrome login window, explain that interactive login cannot be completed remotely and show the exact command for their local machine.
+- On **first use**, also explicitly inform the user about:
+  1. **Optional 2K upscale (NOT automatic):** they can request 2K upscale when desired (`--upscale 2k` or `flow_image.py upscale --scale 2k` / MCP `gflow_upscale_image`), consuming the separate `upscale_2k` pool (`200/dia` Free, `500/dia` Plus/Pro/Ultra, 0 Flow video credits).
+  2. **Automation & multi-account risk:** using multiple separate Google accounts/profiles to extend or bypass quotas is **at the user's own risk** and may trigger rate limits, *"unusual activity"* lockouts, or suspension of the account and related accounts under Google's Terms of Service and Generative AI Prohibited Use Policy.
 
 **Security hardening enforced by the skill layer (verified Dec 29, 2026):**
 - `setup_check.py` checks **`uv >= 0.13.10`** (**CVE-2026-149508** / **CVE-2026-104843**), **`playwright >= 1.55.1`** (**CVE-2025-59288**), and **POSIX `0700` permissions** on `profile_*` session cookie dirs.
@@ -71,14 +79,14 @@ python3 scripts/setup_check.py --host <active-host> --profile <default|name> --a
 - `flow_image.py` sets **`GFLOW_CLI_MAX_CREDITS=0`** by default in subprocess `env` (hard-blocks accidental video credit spend while still generating images and upscales!). Also add `"env": { "GFLOW_CLI_MAX_CREDITS": "0" }` to the MCP `gflow` entry in `mcp_config.json`.
 - Keep **Google Chrome** updated (`gflow` uses system Chrome with OS sandbox) and prefer **`stdio` (`gflow mcp run`)** over exposing `gflow serve` on the network.
 
-## Quality-First Model Rotation & Auto 2K Upscale Rule (Default)
+## Quality-First Model Rotation & Optional 2K Upscale
 
-Always consume daily image quotas in **highest-quality order first**, then upscale every generated 1K image to **2K** using the separate `upscale_2k` quota (0 Flow video credits):
+Always consume daily image quotas in **highest-quality order first** (1K native by default; **do NOT upscale to 2K automatically**):
 
 1. **`nano3` (Nano Banana 3, 1K nativo)** — `nano3_1k` (`20/dia` Free, `150/dia` Plus/Pro, `600/dia` Ultra) — **START HERE!**
 2. **`nano2` (Nano Banana 2.1, 1K)** — `nano2_pool` (`400/dia` Free, `1.000/dia` Plus/Pro/Ultra) — **auto-fallback when `nano3_1k` runs out.**
 3. **`nano2-lite` (Nano Banana 2 Lite, 1K)** — shares `nano2_pool` — ultra-fast fallback / explicit draft mode.
-4. **Mandatory Auto 2K Upscale (`--upscale 2k`, default):** right after each 1K generation succeeds, run `gflow image upscale <media_id> --scale 2k` (or MCP `gflow_upscale_image(media_id=..., scale="2k", profile=...)`) using the `upscale_2k` pool (`200/dia` Free, `500/dia` Plus/Pro/Ultra). Pass `--no-upscale` only when the user explicitly wants 1K only.
+4. **Optional 2K Upscale (opt-in only, `--upscale 2k`):** **NOT** executed automatically. On first use, inform the user that it is available. Only when the user explicitly requests 2K upscale, run `gflow image upscale <media_id> --scale 2k` (or pass `--upscale 2k` to `flow_image.py generate`, or MCP `gflow_upscale_image(media_id=..., scale="2k", profile=...)`) using the separate `upscale_2k` pool (`200/dia` Free, `500/dia` Plus/Pro/Ultra, 0 Flow video credits).
 
 ## Persistent Characters (Consistency Across Multiple Images)
 
@@ -163,12 +171,12 @@ python3 scripts/quota.py set-used --profile <name> --pool <nano3_1k|nano2_pool|u
 ### Step 3: Confirm parameters (only ask what is missing)
 1. **Profile / conta:** confirm which saved profile will be used (if more than one exists).
 2. **Modelo (padrão `auto` = ordem de qualidade):** **`nano3` 1K** primeiro → **`nano2` 1K** → **`nano2-lite` 1K**, salvo se o usuário pedir outro modelo explicitamente.
-3. **Upscale (padrão `2k` automático):** aplica `upscale_2k` (0 créditos de vídeo) logo após gerar em 1K, salvo se `--no-upscale` for solicitado.
+3. **Upscale (padrão: `none` — opcional `2k`):** **NÃO** rode upscale 2K automaticamente; informe no primeiro uso que `--upscale 2k` existe (cota `upscale_2k`, 0 créditos de vídeo) e só execute se o usuário solicitar.
 4. **Proporção (`aspect`):** `1:1`, `9:16`, `16:9`, `4:3`, or `3:4`.
 5. **Quantidade (`count`):** `1`–`4`.
 6. **Consistência (se solicitado):** qual personagem (`--character`) e/ou cartão de instrução (`--card`).
 
-### Step 4: Pre-flight quota check / dry-run (shows Step 1/2 generate + Step 2/2 2K upscale)
+### Step 4: Pre-flight quota check / dry-run (`[STEP 1/1]` default; `[STEP 1/2]` + `[STEP 2/2]` only with `--upscale 2k`)
 ```bash
 python3 scripts/flow_image.py generate \
   --profile <name> \
@@ -178,13 +186,14 @@ python3 scripts/flow_image.py generate \
   --count 1 \
   --dry-run
 ```
-Or, for direct MCP calls: check BOTH generation pool and `upscale_2k`:
+Or, for direct MCP calls: check generation pool (and check `upscale_2k` only if the user requested 2K upscale):
 ```bash
 python3 scripts/quota.py check --profile <name> --pool <nano3_1k|nano2_pool> --count <N>
+# Only when user explicitly requested 2K upscale:
 python3 scripts/quota.py check --profile <name> --pool upscale_2k --count <N>
 ```
 
-### Step 5: Generate + Auto-Upscale 2K (prefer MCP tool when connected)
+### Step 5: Generate (prefer MCP tool when connected; upscale 2K ONLY if requested)
 - **Via MCP (preferred when connected):**
   1. If using a card/character, call `python3 scripts/instructions.py render ...` (or compose with the character's `@Name` + fixed description).
   2. Call `gflow_generate_image(prompt=..., model=<best_available: nano3 then nano2>, aspect=..., count=..., profile=..., reference_entities=[entity_id], reference_entity_names=[display_name], reference_images=[...], project=..., out_file=...)`.
@@ -192,8 +201,8 @@ python3 scripts/quota.py check --profile <name> --pool upscale_2k --count <N>
      ```bash
      python3 scripts/quota.py record --profile <name> --pool <pool> --count <saved_count> --model <model> --prompt "<short>" --out "<path>"
      ```
-  4. Immediately run **`gflow_upscale_image(media_id=<returned_id>, scale="2k", profile=<name>)`** and record `upscale_2k` on success (unless the user asked for 1K only or `upscale_2k` quota is exhausted).
-- **Via CLI wrapper (`scripts/flow_image.py` — handles both steps automatically + `GFLOW_CLI_MAX_CREDITS=0`):**
+  4. **Only if the user explicitly requested 2K upscale** (and `upscale_2k` quota is available): call **`gflow_upscale_image(media_id=<returned_id>, scale="2k", profile=<name>)`**, rename output with `__<model>-1k-up2k`, and record `upscale_2k` on success.
+- **Via CLI wrapper (`scripts/flow_image.py` — defaults to 1K with no upscale + `GFLOW_CLI_MAX_CREDITS=0`):**
   ```bash
   python3 scripts/flow_image.py generate \
     --profile <name> \
@@ -202,6 +211,7 @@ python3 scripts/quota.py check --profile <name> --pool upscale_2k --count <N>
     --card ilustracao_infantil \
     --count 1 \
     --out-dir ./saida_flow
+  # Add --upscale 2k ONLY when the user requests 2K upscale.
   ```
 
 ### Step 6: Golden Rule on Errors & Post-Run Report

@@ -51,7 +51,7 @@ gflow auth login --browser chrome
 gflow auth status
 ```
 
-*(Política padrão da skill: gerar pela **ordem de qualidade primeiro** — `nano3` 1K → `nano2` 1K → `nano2-lite` 1K — e aplicar **upscale automático em 2K** usando a cota `upscale_2k`, tudo com `GFLOW_CLI_MAX_CREDITS=0` para travar gasto de vídeo.)*
+*(Política padrão da skill: gerar pela **ordem de qualidade primeiro** — `nano3` 1K → `nano2` 1K → `nano2-lite` 1K — com `GFLOW_CLI_MAX_CREDITS=0` para travar gasto de vídeo. O **upscale 2K NÃO é automático**: ele é opcional e informado no primeiro uso — use `--upscale 2k` quando quiser ampliar usando a cota separada `upscale_2k`.)*
 
 ---
 
@@ -172,6 +172,20 @@ python3 scripts/quota.py set-used --profile default --pool nano3_1k --used 5 --r
 ```
 
 > Lembre-se de autenticar o profile correspondente no `gflow`: `gflow auth login --profile trabalho --browser chrome`.
+
+### Alerta sobre múltiplas contas e regras do Google
+
+É tecnicamente possível usar **várias contas Google separadas** (profiles distintos) para acompanhar as cotas individuais de cada conta, mas **isso fica por conta e risco do usuário** e há **risco real de bloqueio ou suspensão pelo Google**:
+
+- **O que dizem as políticas oficiais do Google:**
+  - **[Termos de Uso do Google](https://policies.google.com/terms) (vigência 30/07/2026):** proíbem abusar/interferir nos serviços, *"contornar nossos sistemas ou medidas de proteção"*, ocultar/falsificar identidade para violar os termos e acesso automatizado não autorizado que contrarie as instruções do serviço.
+  - **[Política de Uso Proibido de IA Generativa](https://policies.google.com/terms/generative-ai/use-policy) (atualização anunciada para 05/01/2027):** proíbe explicitamente **"contornar proteções contra abuso ou filtros de segurança"** e autoriza o Google a **bloquear, limitar, suspender ou encerrar o acesso** em caso de violação.
+  - **Cláusulas de múltiplas contas:** em diversos produtos Google, ter contas legítimas separadas (ex.: pessoal e trabalho) é permitido por si só, **mas criar, alternar ou automatizar várias contas para contornar limites, cotas ou restrições** viola as políticas.
+- **Riscos observados na prática no Google Flow:**
+  - **Limitação de taxa imediata:** erro *"You're requesting generations too quickly"* (mais rígido em modelos gratuitos após alto volume diário).
+  - **Bloqueio por "atividade incomum" / Erro 403:** pode durar de **horas a dias**, inclusive em planos pagos (Pro/Ultra); limpar cache ou usar guia anônima não resolve.
+  - **Detecção de rotação na mesma máquina/IP:** sistemas automatizados antiabuso podem interpretar múltiplas contas rodando no mesmo host como *account pooling*/rotação, gerando até falsos positivos ao alternar contas no mesmo computador.
+  - **Risco de suspensão em cascata:** violações graves ou repetidas podem suspender a conta **e contas relacionadas** (vinculadas por IP, dispositivo, cookies, telefone/e-mail de recuperação ou perfil de pagamento) — colocando em risco **Gmail, Drive, Fotos e YouTube** daquela conta Google. Recursos via `accounts.google.com` (*Start Appeal*) não garantem reativação.
 
 ---
 

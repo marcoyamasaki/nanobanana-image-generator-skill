@@ -7,9 +7,10 @@
     { "model": "nano2", "resolution": "1k", "pool": "nano2_pool" },
     { "model": "nano2-lite", "resolution": "1k", "pool": "nano2_pool" }
   ],
-  "default_upscale_scale": "2k",
+  "default_upscale_scale": "none",
   "notes": [
-    "Default generation policy: consume highest quality first (nano3 1K -> nano2 1K -> nano2-lite 1K), then auto-upscale each generated image to 2K using the separate upscale_2k quota.",
+    "Default generation policy: consume highest quality first (nano3 1K -> nano2 1K -> nano2-lite 1K). Do NOT run 2K upscale automatically — inform the user on first use that optional 2K upscale exists (200/day Free, 500/day Plus/Pro/Ultra, 0 video credits).",
+    "Multi-account warning: while gflow supports isolated profiles, using multiple Google accounts to bypass limits/quotas with automation may violate Google Terms of Service and risk account locks or suspension of related accounts.",
     "All image generations and upscales in Google Flow currently cost 0 Flow video credits.",
     "The 50 free daily Flow credits apply only to video models (Omni Flash 1.2 / Veo 3.1 Lite), not images.",
     "Each image pool resets on a rolling 24-hour window starting from the FIRST generation in that pool (not midnight PT).",

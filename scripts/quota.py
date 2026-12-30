@@ -280,7 +280,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         _print_profile_chart(refs, pname, pdata, plan, now, pname == state.get("active_profile"))
 
     print()
-    print("Política padrão (ordem de qualidade): nano3 1K -> nano2 1K -> nano2-lite 1K + upscale automático 2K.")
+    print("Política padrão (ordem de qualidade): nano3 1K -> nano2 1K -> nano2-lite 1K (upscale 2K apenas sob solicitação).")
     return 0
 
 
